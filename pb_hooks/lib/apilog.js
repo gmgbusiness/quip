@@ -47,17 +47,15 @@ function isSensitiveKey(name) {
 }
 
 /**
- * Returns true when a payment value is already masked by Freightcom or Quip.
+ * Returns true when a payment value is already masked by Freightcom, such as ".... 4242".
+ * A bare four-digit string is not treated as masked: that would store a CVV in the clear.
  */
 function looksMasked(value) {
   var text = String(value == null ? "" : value);
   if (!text) {
     return false;
   }
-  if (/\*{2,}|\.{3,}|•{2,}|x{4,}|last\s*4/i.test(text)) {
-    return true;
-  }
-  return /^\d{4}$/.test(text);
+  return /\*{2,}|\.{3,}|•{2,}|x{4,}|last\s*4/i.test(text);
 }
 
 /**

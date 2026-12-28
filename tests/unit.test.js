@@ -323,6 +323,33 @@ describe("API diagnostic log", function () {
   });
 
   /**
+   * A four-digit CVV is not treated as a masked last-four and is absent from the stored entry.
+   */
+  it("redacts a four-digit CVV from the stored entry", function () {
+    beforeEachLog();
+    var cvv = "7391";
+    apilog.recordCall({
+      kind: "book",
+      method: "POST",
+      endpoint: "/shipment",
+      url: "https://customer-external-api.ssd-test.freightcom.com/shipment",
+      request: { payment: { cvv: cvv, cvc: cvv } },
+      status: 200,
+      response: { label: "Card on file .... 4242" },
+      elapsedMs: 8,
+    });
+    var stored = apilog.memorySnapshot();
+    var entry = apilog.readEntries()[0];
+    assert.equal(apilog.looksMasked(cvv), false);
+    assert.equal(apilog.looksMasked(".... 4242"), true);
+    assert.equal(entry.request.payment.cvv, apilog.REDACTED);
+    assert.equal(entry.request.payment.cvc, apilog.REDACTED);
+    assert.equal(stored.indexOf('"cvv":"' + cvv + '"'), -1);
+    assert.equal(stored.indexOf('"cvc":"' + cvv + '"'), -1);
+    assert.equal(JSON.stringify(entry.request).indexOf(cvv), -1);
+  });
+
+  /**
    * A transport error is stored with the error as raised and shows under the error filter.
    */
   it("logs a transport error path", function () {
