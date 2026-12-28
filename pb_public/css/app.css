@@ -1,6 +1,10 @@
 /* Layout only. Colour, type, and shape come from Material Web system tokens.
    Sources: https://material-web.dev/theming/material-theming/
             https://material-web.dev/theming/color/
+            https://m3.material.io/foundations/layout/breakpoints/compact
+            https://m3.material.io/foundations/layout/breakpoints/medium
+            https://m3.material.io/components/text-fields/guidelines
+   Compact windows use 16dp margins; medium and wider use 24dp.
    Top app bar is not shipped in Material Web 2.0 (roadmap: still unbuilt).
    This header uses --md-sys-color-* and md-icon-button instead of a custom bar API. */
 
@@ -17,17 +21,12 @@
   display: none !important;
 }
 
-.banner {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-  text-align: center;
-  font-size: var(--type-support);
-  padding: 6px var(--space-3);
-}
-
 .banner.fixture {
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
+  text-align: center;
+  font-size: var(--type-support);
+  padding: 6px var(--layout-margin);
 }
 
 .bar {
@@ -35,14 +34,40 @@
   align-items: center;
   gap: var(--space-3);
   min-height: var(--bar-height);
-  padding: 0 var(--space-4);
+  padding: 0 var(--layout-margin);
   background: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface);
 }
 
 .brand {
-  font-size: 22px;
+  font-family: "Fraunces Quip", "Fraunces", serif;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface);
+}
+
+.env-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: var(--md-sys-shape-corner-full);
+  font-size: var(--type-support);
   font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.env-chip.test {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.env-chip.production {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
 }
 
 .step {
@@ -56,9 +81,17 @@
   gap: var(--space-1);
 }
 
+main {
+  width: 100%;
+  padding-inline: var(--layout-margin);
+  box-sizing: border-box;
+}
+
 .screen {
-  padding: var(--space-5) var(--space-4) var(--space-6);
-  max-width: 720px;
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding: var(--space-5) 0 var(--space-6);
 }
 
 .auth {
@@ -82,7 +115,21 @@ md-outlined-select {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  align-items: flex-end;
+  align-items: flex-start;
+}
+
+/* Reserve the Material 3 supporting-text line so paired fields share a baseline. */
+.row > md-outlined-text-field,
+.row > md-outlined-select {
+  min-height: calc(56px + var(--field-supporting-reserve));
+}
+
+.row > md-outlined-button,
+.row > md-filled-button,
+.row > md-text-button {
+  align-self: flex-start;
+  margin-top: 8px;
+  flex: 0 0 auto;
 }
 
 .grow {
@@ -97,6 +144,10 @@ md-outlined-select {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
+}
+
+.dims md-outlined-text-field {
+  min-height: calc(56px + var(--field-supporting-reserve));
 }
 
 .dims.three {
@@ -219,6 +270,15 @@ md-chip-set {
   gap: var(--space-2);
 }
 
+.copies-row {
+  flex-wrap: wrap;
+}
+
+.copies-row md-outlined-text-field.qty {
+  margin-bottom: 0;
+  width: 96px;
+}
+
 .label-head {
   justify-content: space-between;
 }
@@ -287,7 +347,7 @@ md-icon-button {
 
   .bar {
     flex-wrap: wrap;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--layout-margin);
   }
 
   .step {

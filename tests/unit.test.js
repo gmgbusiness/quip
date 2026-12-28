@@ -172,6 +172,34 @@ describe("Places errors", function () {
 });
 
 /**
+ * Place Details components map onto city, province, and postal code.
+ * A Toronto result must not write the postal code into province or "ON" into city.
+ */
+describe("Places address mapping", function () {
+  /**
+   * locality, administrative_area_level_1, and postal_code stay in their own fields.
+   */
+  it("maps Toronto components onto city, province, and postal code", function () {
+    var parsed = places.parseAddress({
+      formatted_address: "100 King Street West, Toronto, ON M5J 2L6, Canada",
+      address_components: [
+        { long_name: "100", short_name: "100", types: ["street_number"] },
+        { long_name: "King Street West", short_name: "King St W", types: ["route"] },
+        { long_name: "Toronto", short_name: "Toronto", types: ["locality", "political"] },
+        { long_name: "Ontario", short_name: "ON", types: ["administrative_area_level_1", "political"] },
+        { long_name: "M5J 2L6", short_name: "M5J 2L6", types: ["postal_code"] },
+        { long_name: "Canada", short_name: "CA", types: ["country", "political"] },
+      ],
+    });
+    assert.equal(parsed.street, "100 King Street West");
+    assert.equal(parsed.city, "Toronto");
+    assert.equal(parsed.province, "ON");
+    assert.equal(parsed.postalCode, "M5J 2L6");
+    assert.equal(parsed.country, "CA");
+  });
+});
+
+/**
  * Log lines follow the spec format and omit secrets.
  */
 describe("log lines", function () {
