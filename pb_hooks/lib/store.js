@@ -271,7 +271,8 @@ function readLogText(app, record) {
   if (!name) {
     return "";
   }
-  var path = record.baseFilesPath() + "/" + name;
+  // PocketBase baseFilesPath is relative to dataDir/storage, not the process cwd.
+  var path = app.dataDir() + "/storage/" + record.baseFilesPath() + "/" + name;
   try {
     return toString($os.readFile(path));
   } catch (err) {
