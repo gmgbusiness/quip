@@ -1,0 +1,406 @@
+/// <reference path="../pb_data/types.d.ts" />
+
+/**
+ * Marks the password session unusable until dummy 2FA succeeds.
+ */
+onRecordAuthRequest((e) => {
+  if (e.authMethod === "password" && e.record) {
+    e.record.set("twoFactorVerified", false);
+    e.record.set("twoFactorToken", "");
+    e.app.save(e.record);
+  }
+  e.next();
+}, "users");
+
+/**
+ * Blocks collection APIs for a password session that has not finished 2FA.
+ */
+routerUse((e) => {
+  var path = "";
+  try {
+    path = e.request.url.path;
+  } catch (err) {
+    path = "";
+  }
+  var isCollection = path.indexOf("/api/collections/") === 0;
+  var isAuth = path.indexOf("/auth-") !== -1 || path.indexOf("/auth/") !== -1;
+  if (isCollection && !isAuth && e.auth && e.auth.collection().name === "users") {
+    var twofa = require(__hooks + "/lib/twofa.js");
+    var record = e.app.findRecordById("users", e.auth.id);
+    if (!twofa.isTwoFactorVerified(record, twofa.requestToken(e))) {
+      throw new ForbiddenError("Two-factor verification required");
+    }
+  }
+  return e.next();
+});
+
+/**
+ * Session probe used by the SPA after password login.
+ */
+routerAdd("GET", "/api/quip/session", (e) => {
+  if (!e.auth) {
+    return e.json(200, { authenticated: false, twoFactorVerified: false });
+  }
+  var twofa = require(__hooks + "/lib/twofa.js");
+  var record = e.app.findRecordById("users", e.auth.id);
+  return e.json(200, {
+    authenticated: true,
+    twoFactorVerified: twofa.isTwoFactorVerified(record, twofa.requestToken(e)),
+    email: record.get("email"),
+  });
+});
+
+/**
+ * Dummy 2FA verify. Any six digits proceed. Replace verifyTwoFactor for TOTP.
+ */
+routerAdd("POST", "/api/quip/2fa/verify", (e) => {
+  if (!e.auth) {
+    throw new UnauthorizedError("Sign in required");
+  }
+  var twofa = require(__hooks + "/lib/twofa.js");
+  var http = require(__hooks + "/lib/http.js");
+  var body = http.readBody(e);
+  if (!twofa.verifyTwoFactor(String(body.code || ""))) {
+    throw new BadRequestError("Enter six digits to continue.");
+  }
+  var record = e.app.findRecordById("users", e.auth.id);
+  record.set("twoFactorVerified", true);
+  record.set("twoFactorToken", twofa.requestToken(e));
+  e.app.save(record);
+  return e.json(200, { ok: true, twoFactorVerified: true });
+}, $apis.requireAuth("users"));
+
+/**
+ * Clears the second-factor flag on logout.
+ */
+routerAdd("POST", "/api/quip/logout", (e) => {
+  if (e.auth) {
+    var record = e.app.findRecordById("users", e.auth.id);
+    record.set("twoFactorVerified", false);
+    record.set("twoFactorToken", "");
+    e.app.save(record);
+  }
+  return e.json(200, { ok: true });
+});
+
+/**
+ * Returns masked settings for the Settings screen.
+ */
+routerAdd("GET", "/api/quip/settings", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  return e.json(200, store.publicSettings(e.app));
+}, $apis.requireAuth("users"));
+
+/**
+ * Saves environment, default box, and optional replacement keys.
+ */
+routerAdd("POST", "/api/quip/settings", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  var body = http.readBody(e);
+  var record = store.settingsRecord(e.app);
+  if (body.environment === "test" || body.environment === "production") {
+    record.set("environment", body.environment);
+  }
+  if (body.defaultBox) {
+    var box = store.parseDefaultBox(body.defaultBox);
+    if (!box) {
+      throw new BadRequestError("Default box measurements must be numbers.");
+    }
+    record.set("defaultBox", box);
+  }
+  if (body.defaultAddress) {
+    record.set("defaultAddress", body.defaultAddress);
+  }
+  if (body.freightcomApiKey) {
+    record.set("freightcomApiKey", String(body.freightcomApiKey));
+  }
+  if (body.clearFreightcomApiKey) {
+    record.set("freightcomApiKey", "");
+  }
+  if (body.googlePlacesKey) {
+    record.set("googlePlacesKey", String(body.googlePlacesKey));
+  }
+  if (body.clearGooglePlacesKey) {
+    record.set("googlePlacesKey", "");
+  }
+  e.app.save(record);
+  return e.json(200, store.publicSettings(e.app));
+}, $apis.requireAuth("users"));
+
+/**
+ * Lists ship-from addresses.
+ */
+routerAdd("GET", "/api/quip/addresses", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  return e.json(200, { items: store.listAddresses(e.app) });
+}, $apis.requireAuth("users"));
+
+/**
+ * Creates a ship-from address.
+ */
+routerAdd("POST", "/api/quip/addresses", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  return e.json(200, store.saveAddress(e.app, http.readBody(e)));
+}, $apis.requireAuth("users"));
+
+/**
+ * Updates a ship-from address.
+ */
+routerAdd("PATCH", "/api/quip/addresses/{id}", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  return e.json(200, store.saveAddress(e.app, http.readBody(e), e.request.pathValue("id")));
+}, $apis.requireAuth("users"));
+
+/**
+ * Places autocomplete proxy. Key stays on the server.
+ */
+routerAdd("POST", "/api/quip/places/autocomplete", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  var places = require(__hooks + "/lib/places.js");
+  var key = store.placesKey(e.app);
+  if (!key) {
+    return e.json(200, { degraded: true, predictions: [] });
+  }
+  var body = http.readBody(e);
+  var result = places.autocomplete(key, body.input || "", body.sessionToken || "");
+  if (result.error) {
+    return e.json(200, {
+      degraded: true,
+      status: result.status,
+      message: result.message,
+      predictions: [],
+    });
+  }
+  return e.json(200, { degraded: false, predictions: result.predictions || [] });
+}, $apis.requireAuth("users"));
+
+/**
+ * Places details proxy. Key stays on the server.
+ */
+routerAdd("POST", "/api/quip/places/details", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  var places = require(__hooks + "/lib/places.js");
+  var key = store.placesKey(e.app);
+  if (!key) {
+    return e.json(200, { degraded: true });
+  }
+  var body = http.readBody(e);
+  var result = places.details(key, body.placeId || "", body.sessionToken || "");
+  if (result.error) {
+    return e.json(200, {
+      degraded: true,
+      status: result.status,
+      message: result.message,
+    });
+  }
+  return e.json(200, result);
+}, $apis.requireAuth("users"));
+
+/**
+ * Starts a Freightcom rate request, or returns the missing-key degrade.
+ */
+routerAdd("POST", "/api/quip/rates", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  var freightcom = require(__hooks + "/lib/freightcom.js");
+  var key = store.freightcomKey(e.app);
+  if (!key) {
+    throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
+  }
+  var quote = http.readBody(e);
+  var mapper = freightcom.mapper;
+  if (!mapper.internationalEmailsReady(quote)) {
+    throw new BadRequestError("International shipments need an email on both the ship-from address and the destination.");
+  }
+  var started = freightcom.startRate(store.environment(e.app), key, quote);
+  store.rememberQuote(started.request_id, quote);
+  return e.json(202, started);
+}, $apis.requireAuth("users"));
+
+/**
+ * Polls a rate request. When done, appends a QUOTE log line.
+ */
+routerAdd("GET", "/api/quip/rates/{id}", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  var freightcom = require(__hooks + "/lib/freightcom.js");
+  var key = store.freightcomKey(e.app);
+  if (!key) {
+    throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
+  }
+  var payload = freightcom.pollRate(store.environment(e.app), key, e.request.pathValue("id"));
+  var done = payload.status && payload.status.done;
+  var rates = done ? freightcom.mapper.normalizeRates(payload) : [];
+  if (done && rates.length) {
+    var fields = store.quoteLogFields(
+      e.request.pathValue("id"),
+      rates[0],
+      store.logEnvironment(store.environment(e.app), require(__hooks + "/lib/fixtures.js").fixturesEnabled())
+    );
+    if (fields) {
+      store.logQuote(e.app, fields);
+    }
+  }
+  return e.json(200, {
+    done: !!done,
+    timedOut: !!payload.timedOut,
+    fixture: !!payload.fixture,
+    rates: rates,
+  });
+}, $apis.requireAuth("users"));
+
+/**
+ * Lists payment methods on file. The UI never collects card details.
+ */
+routerAdd("GET", "/api/quip/payment-methods", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  var freightcom = require(__hooks + "/lib/freightcom.js");
+  var key = store.freightcomKey(e.app);
+  if (!key) {
+    throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
+  }
+  return e.json(200, { items: freightcom.paymentMethods(store.environment(e.app), key) });
+}, $apis.requireAuth("users"));
+
+/**
+ * Submits a booking. Long-running Freightcom work is polled by the client.
+ */
+routerAdd("POST", "/api/quip/book", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  var freightcom = require(__hooks + "/lib/freightcom.js");
+  var key = store.freightcomKey(e.app);
+  if (!key) {
+    throw new BadRequestError("Freightcom key is not set. Add it in Settings to book.");
+  }
+  var body = http.readBody(e);
+  if (!freightcom.mapper.internationalEmailsReady(body.quote || {})) {
+    throw new BadRequestError("International shipments need an email on both the ship-from address and the destination.");
+  }
+  var uniqueId = freightcom.mapper.bookingUniqueId(body.booking || {});
+  var existing = [];
+  try {
+    existing = e.app.findRecordsByFilter("shipments", "uniqueId = {:uniqueId}", "", 1, 0, { uniqueId: uniqueId });
+  } catch (err) {
+    existing = [];
+  }
+  if (existing.length) {
+    var prior = existing[0];
+    return e.json(prior.get("status") === "booked" ? 200 : 202, {
+      id: prior.id,
+      freightcomId: prior.get("freightcomId"),
+      status: prior.get("status"),
+      fixture: !!prior.get("fixture"),
+    });
+  }
+  var started = freightcom.startShipment(store.environment(e.app), key, body.quote, body.booking, body.rate);
+  if (started.error) {
+    throw new BadRequestError(started.message || "Booking failed");
+  }
+  var fixturesOn = require(__hooks + "/lib/fixtures.js").fixturesEnabled();
+  var collection = e.app.findCollectionByNameOrId("shipments");
+  var record = new Record(collection);
+  record.set("freightcomId", started.id);
+  record.set("status", "submitted");
+  record.set("carrier", (body.rate && body.rate.name) || "");
+  record.set("environment", store.environment(e.app));
+  record.set("uniqueId", uniqueId);
+  record.set("fixture", fixturesOn || !!started.fixture);
+  record.set("payload", body);
+  e.app.save(record);
+  return e.json(202, { id: record.id, freightcomId: started.id, status: "submitted", fixture: !!started.fixture });
+}, $apis.requireAuth("users"));
+
+/**
+ * Polls booking status until labels are ready, then stores PDF documents.
+ */
+routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var store = require(__hooks + "/lib/store.js");
+  var freightcom = require(__hooks + "/lib/freightcom.js");
+  var record = e.app.findRecordById("shipments", e.request.pathValue("id"));
+  if (record.get("status") === "booked") {
+    return e.json(200, http.shipmentPublic(record));
+  }
+  var key = store.freightcomKey(e.app);
+  var payload = freightcom.pollShipment(store.environment(e.app), key, record.get("freightcomId"));
+  if (payload.error) {
+    record.set("status", "failed");
+    e.app.save(record);
+    throw new BadRequestError(payload.message || "Booking failed");
+  }
+  var shipment = payload.shipment || payload;
+  var ready = payload.status === "booked" || (shipment && (shipment.labels || shipment.primary_tracking_number));
+  if (!ready && payload.status === "pending") {
+    return e.json(200, { id: record.id, status: "submitted", fixture: !!payload.fixture });
+  }
+  if (!ready && !(shipment && shipment.id)) {
+    return e.json(200, { id: record.id, status: "submitted", fixture: !!payload.fixture });
+  }
+  var documents = payload.documents || http.collectDocuments(freightcom, shipment);
+  record.set("status", "booked");
+  record.set("reference", shipment.unique_id || shipment.id || record.get("freightcomId"));
+  record.set("tracking", shipment.primary_tracking_number || "");
+  record.set("documents", documents);
+  if (shipment.rate && shipment.rate.service_name) {
+    record.set("carrier", shipment.rate.service_name);
+  }
+  e.app.save(record);
+  var bookingPayload = http.parseJsonField(record.get("payload"));
+  var rate = bookingPayload.rate || {};
+  store.logBooked(e.app, {
+    ref: record.get("reference"),
+    carrier: record.get("carrier"),
+    price: rate.price || "",
+    currency: rate.currency || "CAD",
+    tracking: record.get("tracking"),
+    env: store.logEnvironment(store.environment(e.app), !!record.get("fixture")),
+  });
+  return e.json(200, http.shipmentPublic(record));
+}, $apis.requireAuth("users"));
+
+/**
+ * Serves a stored label, BOL, or customs PDF for browser preview and print.
+ */
+routerAdd("GET", "/api/quip/shipments/{id}/documents/{kind}", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var record = e.app.findRecordById("shipments", e.request.pathValue("id"));
+  var documents = http.parseJsonField(record.get("documents"));
+  var kind = e.request.pathValue("kind");
+  var file = null;
+  if (kind === "label") {
+    var labels = documents.labels || [];
+    var index = parseInt(e.request.url.query().get("index") || "0", 10) || 0;
+    file = labels[index];
+  } else {
+    file = documents[kind];
+  }
+  if (!file || !file.pdfBase64) {
+    throw new NotFoundError("Document is not available");
+  }
+  var bytes = http.decodeBase64(file.pdfBase64);
+  e.response.header().set("Content-Type", "application/pdf");
+  e.response.header().set("Content-Disposition", "inline; filename=\"" + (file.name || kind + ".pdf") + "\"");
+  return e.blob(200, "application/pdf", bytes);
+}, $apis.requireAuth("users"));

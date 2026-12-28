@@ -1,0 +1,135 @@
+/* Material 3 beginning pass.
+   Source: https://m3.material.io/develop/web
+   Theming: https://material-web.dev/theming/material-theming/
+   Color: https://material-web.dev/theming/color/
+   Typography: https://material-web.dev/theming/typography/
+   Shape: https://material-web.dev/theming/shape/
+   Issue palette tokens stay the source of brand colour. They are mapped onto
+   Material Web 2.0 --md-sys-color-* tokens. Material 3 Expressive is not used. */
+
+:root {
+  --surface: #F2F4F3;
+  --surface-container: #E4E9E7;
+  --on-surface: #302B27;
+  --on-surface-variant: #5A544E;
+  --outline: #8A837C;
+  --primary: #3F826D;
+  --on-primary: #FFFFFF;
+  --primary-container: #BFE3D6;
+  --on-primary-container: #0E2E24;
+  --secondary-container: #D9E8E1;
+  --on-secondary-container: #1E3A30;
+  --error: #8C1D18;
+  --on-error: #FFFFFF;
+  --error-container: #F9DEDC;
+  --on-error-container: #410E0B;
+  --label-paper: #FFFFFF;
+  --label-ink: #302B27;
+  --label-muted: #5A544E;
+
+  --md-sys-color-primary: var(--primary);
+  --md-sys-color-on-primary: var(--on-primary);
+  --md-sys-color-primary-container: var(--primary-container);
+  --md-sys-color-on-primary-container: var(--on-primary-container);
+  --md-sys-color-secondary: var(--primary);
+  --md-sys-color-on-secondary: var(--on-primary);
+  --md-sys-color-secondary-container: var(--secondary-container);
+  --md-sys-color-on-secondary-container: var(--on-secondary-container);
+  --md-sys-color-error: var(--error);
+  --md-sys-color-on-error: var(--on-error);
+  --md-sys-color-error-container: var(--error-container);
+  --md-sys-color-on-error-container: var(--on-error-container);
+  --md-sys-color-background: var(--surface);
+  --md-sys-color-surface: var(--surface);
+  --md-sys-color-on-surface: var(--on-surface);
+  --md-sys-color-surface-container: var(--surface-container);
+  --md-sys-color-surface-container-low: var(--surface-container);
+  --md-sys-color-surface-container-high: var(--surface-container);
+  --md-sys-color-surface-container-highest: var(--surface-container);
+  --md-sys-color-on-surface-variant: var(--on-surface-variant);
+  --md-sys-color-outline: var(--outline);
+  --md-sys-color-outline-variant: var(--outline);
+
+  --md-ref-typeface-brand: Roboto, "Noto Sans", sans-serif;
+  --md-ref-typeface-plain: Roboto, "Noto Sans", sans-serif;
+
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  --font: var(--md-ref-typeface-plain);
+  --type-headline: 24px;
+  --type-title: 16px;
+  --type-body: 16px;
+  --type-label: 14px;
+  --type-support: 12px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --touch: 48px;
+  --bar-height: 64px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #302B27;
+    --surface-container: #3A352F;
+    --on-surface: #F2F4F3;
+    --on-surface-variant: #C9C2BA;
+    --outline: #948C83;
+    --primary: #7FBCA6;
+    --on-primary: #0E2E24;
+    --primary-container: #2A5C4C;
+    --on-primary-container: #BFE3D6;
+    --secondary-container: #3E4A44;
+    --on-secondary-container: #D9E8E1;
+    --error: #F2B8B5;
+    --on-error: #601410;
+    --error-container: #8C1D18;
+    --on-error-container: #F9DEDC;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-ref-typeface-plain);
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+
+h1 {
+  font-size: var(--type-headline);
+  font-weight: 500;
+  margin: 0 0 var(--space-4);
+}
+
+.support {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-support);
+  margin: var(--space-1) 0 var(--space-3);
+}
+
+.group-label {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--type-label);
+  font-weight: 500;
+}
