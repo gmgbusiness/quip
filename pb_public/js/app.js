@@ -1275,12 +1275,14 @@ function renderBooked() {
 
 /**
  * Shows one 4x6 label in the white preview.
+ * Clears the print onload handler so reloading the preview does not open the print dialog.
  */
 function showLabel(index) {
   var count = (state.shipment && state.shipment.labelCount) || 1;
   state.labelIndex = Math.max(0, Math.min(index, count - 1));
   setText("label-pos", (state.labelIndex + 1) + " of " + count);
   var frame = document.getElementById("label-frame");
+  frame.onload = null;
   apiBlob("/api/quip/shipments/" + state.shipment.id + "/documents/label?index=" + state.labelIndex).then(function (blob) {
     frame.src = URL.createObjectURL(blob);
     return renderLabelPreview(blob);
@@ -1330,9 +1332,9 @@ function printLabels() {
   var copies = allSelected ? Math.max(1, parseInt(fieldValue("copies"), 10) || 1) : 1;
   var note = document.getElementById("print-note");
   note.hidden = false;
-  note.textContent = allSelected
+  note.textContent = (allSelected
     ? "Printing " + copies + " cop" + (copies === 1 ? "y" : "ies") + " of each label."
-    : "Printing one copy of each selected box.";
+    : "Printing one copy of each selected box.") + " The next label waits until the print dialog closes.";
   var frame = document.getElementById("label-frame");
   var jobs = [];
   selected.forEach(function (index) {
@@ -1345,22 +1347,28 @@ function printLabels() {
 
 /**
  * Prints one PDF page at a time through the browser.
+ * The next page starts only after the print dialog closes.
  */
 function printJobQueue(jobs, offset, frame) {
   if (offset >= jobs.length) {
+    frame.onload = null;
     showLabel(state.labelIndex);
     return;
   }
   apiBlob("/api/quip/shipments/" + state.shipment.id + "/documents/label?index=" + jobs[offset]).then(function (blob) {
     var advanced = false;
     /**
-     * Advances the print queue after the dialog closes, or after a timeout fallback.
+     * Advances the print queue after the print dialog closes.
      */
     function advance() {
       if (advanced) {
         return;
       }
       advanced = true;
+      window.removeEventListener("afterprint", advance);
+      if (frame.contentWindow) {
+        frame.contentWindow.removeEventListener("afterprint", advance);
+      }
       printJobQueue(jobs, offset + 1, frame);
     }
     frame.onload = function () {
@@ -1369,8 +1377,8 @@ function printJobQueue(jobs, offset, frame) {
         if (win) {
           win.addEventListener("afterprint", advance);
         }
+        window.addEventListener("afterprint", advance);
         frame.contentWindow.print();
-        setTimeout(advance, 1500);
       } catch (err) {
         window.open(frame.src);
         advance();
