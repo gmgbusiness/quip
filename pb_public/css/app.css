@@ -1,0 +1,318 @@
+/* Layout only. Colour, type, and shape come from Material Web system tokens.
+   Sources: https://material-web.dev/theming/material-theming/
+            https://material-web.dev/theming/color/
+   Top app bar is not shipped in Material Web 2.0 (roadmap: still unbuilt).
+   This header uses --md-sys-color-* and md-icon-button instead of a custom bar API. */
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+/* Material Web hosts set display, which overrides the UA [hidden] rule. */
+[hidden] {
+  display: none !important;
+}
+
+.banner {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  text-align: center;
+  font-size: var(--type-support);
+  padding: 6px var(--space-3);
+}
+
+.banner.fixture {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--bar-height);
+  padding: 0 var(--space-4);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.brand {
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.step {
+  margin-left: auto;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-label);
+}
+
+.bar-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.screen {
+  padding: var(--space-5) var(--space-4) var(--space-6);
+  max-width: 720px;
+}
+
+.auth {
+  max-width: 360px;
+  margin: 48px auto 0;
+}
+
+.auth h1,
+.auth .support {
+  text-align: center;
+}
+
+md-outlined-text-field,
+md-outlined-select {
+  display: flex;
+  width: 100%;
+  margin-bottom: var(--space-3);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.grow {
+  flex: 1 1 180px;
+}
+
+.qty {
+  width: 96px;
+}
+
+.dims {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.dims.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+md-chip-set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.block {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.actions.end {
+  justify-content: flex-end;
+}
+
+.switch-row,
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+}
+
+.otp {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+
+.otp md-outlined-text-field {
+  width: 48px;
+  margin-bottom: 0;
+}
+
+.rate,
+.pay,
+.confirm,
+.addr-row,
+.inline-form,
+.product {
+  display: block;
+  padding: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.rate {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: var(--space-3);
+  cursor: pointer;
+}
+
+.rate md-radio {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.rate.on {
+  outline: 2px solid var(--md-sys-color-primary);
+}
+
+.rate-name {
+  font-weight: 500;
+}
+
+.rate-price {
+  font-weight: 500;
+  justify-self: end;
+}
+
+.rate-eta {
+  grid-column: 2;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-support);
+}
+
+.pay {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.confirm {
+  text-align: center;
+}
+
+.confirm md-icon {
+  color: var(--md-sys-color-primary);
+  --md-icon-size: 32px;
+}
+
+.addr-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.label-head,
+.carousel,
+.copies-row,
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.label-head {
+  justify-content: space-between;
+}
+
+.label-preview {
+  width: min(100%, 288px);
+  aspect-ratio: 2 / 3;
+  margin: var(--space-3) auto;
+  background: var(--label-paper);
+  color: var(--label-ink);
+  border: 1px solid var(--md-sys-color-outline);
+  padding: var(--space-4);
+}
+
+.label-preview canvas {
+  width: 100%;
+  height: 100%;
+  background: var(--label-paper);
+}
+
+.label-preview iframe {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.label-preview {
+  position: relative;
+}
+
+.err {
+  color: var(--md-sys-color-error);
+  font-size: var(--type-support);
+}
+
+.places-list {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  background: var(--md-sys-color-surface-container);
+  border-radius: var(--md-sys-shape-corner-small);
+}
+
+.places-list button {
+  width: 100%;
+  text-align: left;
+  min-height: var(--touch);
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  padding: 0 var(--space-4);
+  cursor: pointer;
+}
+
+md-icon-button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+
+@media (max-width: 560px) {
+  .dims,
+  .dims.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bar {
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .step {
+    margin-left: 0;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .print-root,
+  .print-root * {
+    visibility: visible;
+  }
+
+  .print-root {
+    position: absolute;
+    inset: 0;
+    background: var(--label-paper);
+  }
+
+  @page {
+    size: 4in 6in;
+    margin: 0;
+  }
+}
