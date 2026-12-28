@@ -1,4 +1,4 @@
-# PocketBase + Quip static UI. No Railway deploy in this build.
+# PocketBase + Quip static UI. Persist data with a volume mounted at /pb_data.
 FROM debian:bookworm-slim
 
 ARG PB_VERSION=0.40.6
@@ -17,5 +17,4 @@ COPY pb_migrations /app/pb_migrations
 COPY pb_public /app/pb_public
 
 EXPOSE 8090
-VOLUME ["/pb_data"]
 CMD ["./pocketbase", "serve", "--http=0.0.0.0:8090", "--dir=/pb_data", "--hooksDir=/app/pb_hooks", "--migrationsDir=/app/pb_migrations", "--publicDir=/app/pb_public"]

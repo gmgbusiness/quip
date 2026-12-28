@@ -19,9 +19,17 @@ docker build -t quip .
 docker run --rm -p 8090:8090 -v quip-data:/pb_data -e QUIP_FREIGHTCOM_FIXTURES=1 quip
 ```
 
-The container stores PocketBase data in `/pb_data` (`--dir=/pb_data`). Mount the volume at that exact path. A volume mounted elsewhere loses data on redeploy. This build does not deploy to Railway; if it is hosted there later, attach the volume to `/pb_data` and confirm a saved address survives the first redeploy.
+The container stores PocketBase data in `/pb_data` (`--dir=/pb_data`). Mount the volume at that exact path. A volume mounted elsewhere loses data on redeploy.
 
 Open `http://127.0.0.1:8090`. Sign in, then enter any six digits on the dummy two-factor screen.
+
+## Deploy
+
+Railway does not support the Dockerfile `VOLUME` instruction. Persistence comes from a Railway Volume attached to the service.
+
+Create a Railway Volume on the service mounted at `/pb_data` — exactly the PocketBase `--dir` value. A volume mounted anywhere else silently loses data on redeploy. That was the O2QM failure mode: the volume was at `/pb_data` while PocketBase ran with `--dir=/app/pb_data`.
+
+After first deploy, verify persistence by creating data, redeploying, and confirming it survives — before any production key is entered.
 
 ## Settings
 
