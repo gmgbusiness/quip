@@ -8,6 +8,7 @@ const logline = require("../pb_hooks/lib/logline.js");
 const store = require("../pb_hooks/lib/store.js");
 const freightcom = require("../pb_hooks/lib/freightcom.js");
 const places = require("../pb_hooks/lib/places.js");
+const apilog = require("../pb_hooks/lib/apilog.js");
 
 /**
  * Dummy 2FA accepts any six digits and rejects other strings.
@@ -252,5 +253,170 @@ describe("quote log totals", function () {
   it("marks fixture log lines", function () {
     assert.equal(store.logEnvironment("test", true), "fixture");
     assert.equal(store.logEnvironment("test", false), "test");
+  });
+});
+
+/**
+ * Diagnostic API log redacts secrets, records errors, and stays inside the retention cap.
+ */
+describe("API diagnostic log", function () {
+  /**
+   * Each case starts from an empty in-memory diagnostic log.
+   */
+  function beforeEachLog() {
+    apilog.resetForTests();
+  }
+
+  /**
+   * A Places URL stores the key as redacted, and the raw key is absent from the stored entry.
+   */
+  it("redacts the Places key from the stored entry", function () {
+    beforeEachLog();
+    var key = "places-test-key-xyz9";
+    apilog.recordCall({
+      kind: "places",
+      method: "GET",
+      endpoint: "/maps/api/place/autocomplete/json",
+      url: "https://maps.googleapis.com/maps/api/place/autocomplete/json?input=417&key=" + key,
+      request: { input: "417 Rue", key: key },
+      status: 200,
+      response: { status: "OK", predictions: [] },
+      elapsedMs: 12,
+      secrets: [key],
+    });
+    var stored = apilog.memorySnapshot();
+    assert.equal(stored.indexOf(key), -1);
+    assert.match(stored, /\[redacted\]/);
+    var entries = apilog.readEntries();
+    assert.equal(entries.length, 1);
+    assert.equal(JSON.stringify(entries[0]).indexOf(key), -1);
+  });
+
+  /**
+   * Authorization headers and unmasked card numbers never land in the stored entry.
+   */
+  it("redacts API keys and raw payment details", function () {
+    beforeEachLog();
+    var freightcomKey = "fc-test-key-ab12";
+    apilog.recordCall({
+      kind: "book",
+      method: "POST",
+      endpoint: "/shipment",
+      url: "https://customer-external-api.ssd-test.freightcom.com/shipment",
+      request: {
+        Authorization: freightcomKey,
+        payment: { card_number: "4111111111111111", cvv: "123" },
+      },
+      status: 200,
+      response: { label: "Card on file .... 4242", card_number: ".... 4242" },
+      elapsedMs: 40,
+      secrets: [freightcomKey],
+    });
+    var stored = apilog.memorySnapshot();
+    assert.equal(stored.indexOf(freightcomKey), -1);
+    assert.equal(stored.indexOf("4111111111111111"), -1);
+    var entry = apilog.readEntries()[0];
+    assert.equal(entry.request.Authorization, apilog.REDACTED);
+    assert.equal(entry.request.payment.card_number, apilog.REDACTED);
+    assert.equal(entry.request.payment.cvv, apilog.REDACTED);
+    assert.equal(entry.response.card_number, ".... 4242");
+  });
+
+  /**
+   * A transport error is stored with the error as raised and shows under the error filter.
+   */
+  it("logs a transport error path", function () {
+    beforeEachLog();
+    apilog.recordCall({
+      kind: "rate",
+      method: "POST",
+      endpoint: "/rate",
+      url: "https://customer-external-api.ssd-test.freightcom.com/rate",
+      request: { details: {} },
+      status: null,
+      response: null,
+      elapsedMs: 60000,
+      error: "dial tcp: lookup customer-external-api.ssd-test.freightcom.com: no such host",
+    });
+    var errors = apilog.listEntries(null, "error");
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].error, /no such host/);
+    assert.equal(errors[0].status, null);
+  });
+
+  /**
+   * Retention keeps the newest 500 entries and drops the oldest.
+   */
+  it("enforces the retention entry cap", function () {
+    beforeEachLog();
+    var i = 0;
+    for (i = 0; i < apilog.MAX_ENTRIES + 7; i++) {
+      apilog.recordCall({
+        id: "entry-" + i,
+        kind: "poll",
+        method: "GET",
+        endpoint: "/rate/" + i,
+        request: null,
+        status: 200,
+        response: { n: i },
+        elapsedMs: 1,
+      });
+    }
+    var entries = apilog.readEntries();
+    assert.equal(entries.length, apilog.MAX_ENTRIES);
+    assert.equal(entries[0].id, "entry-7");
+    assert.equal(entries[entries.length - 1].id, "entry-" + (apilog.MAX_ENTRIES + 6));
+  });
+
+  /**
+   * A failed diagnostic append does not throw to the caller.
+   */
+  it("does not throw when a diagnostic append fails", function () {
+    beforeEachLog();
+    apilog.failWritesForTests(true);
+    var thrown = false;
+    var result = null;
+    try {
+      result = apilog.recordCall({
+        kind: "poll",
+        method: "GET",
+        endpoint: "/shipment/abc",
+        status: 200,
+        response: {},
+        elapsedMs: 3,
+      });
+    } catch (err) {
+      thrown = true;
+    }
+    apilog.failWritesForTests(false);
+    assert.equal(thrown, false);
+    assert.ok(result);
+    assert.equal(apilog.readEntries().length, 0);
+  });
+
+  /**
+   * Business-log retry reports failure without throwing, so a poll can restore the quote.
+   */
+  it("retries a business log append and returns false on persistent failure", function () {
+    var attempts = 0;
+    var ok = apilog.safeBusinessAppend(function () {
+      attempts += 1;
+      throw new Error("append failed");
+    });
+    assert.equal(ok, false);
+    assert.equal(attempts, 3);
+  });
+
+  /**
+   * Quote log fields can be restored after a failed append so the next poll retries.
+   */
+  it("restores a quote after a failed QUOTE append", function () {
+    store.rememberQuote("rate-1", { from: { label: "Warehouse" }, to: { postalCode: "H2Y2M4", country: "CA" }, boxes: [] });
+    var fields = store.quoteLogFields("rate-1", { name: "Purolator Ground", price: "18.42", currency: "CAD" }, "fixture");
+    assert.equal(fields.env, "fixture");
+    assert.equal(store.quoteLogFields("rate-1", { name: "Purolator Ground" }, "fixture"), null);
+    store.restoreQuoteLog(fields);
+    var again = store.quoteLogFields("rate-1", { name: "Purolator Ground", price: "18.42", currency: "CAD" }, "fixture");
+    assert.equal(again.from, "Warehouse");
   });
 });

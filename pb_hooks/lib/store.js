@@ -86,6 +86,8 @@ function rememberQuote(requestId, quote) {
 /**
  * Builds QUOTE log fields from the remembered quote and the cheapest returned rate.
  * Returns null when this request was already logged or was never started here.
+ * Marks the request logged so a second poll does not duplicate the line.
+ * Call restoreQuoteLog when the append fails so a later poll can retry.
  */
 function quoteLogFields(requestId, cheapest, env) {
   var id = String(requestId || "");
@@ -108,7 +110,21 @@ function quoteLogFields(requestId, cheapest, env) {
     price: cheapest && cheapest.price,
     currency: cheapest && cheapest.currency,
     env: env,
+    requestId: id,
+    quote: quote,
   };
+}
+
+/**
+ * Restores a quote so a failed QUOTE append can be retried on the next poll.
+ */
+function restoreQuoteLog(fields) {
+  if (!fields || !fields.requestId) {
+    return;
+  }
+  var id = String(fields.requestId);
+  delete loggedQuotes[id];
+  pendingQuotes[id] = fields.quote || {};
 }
 
 /**
@@ -322,6 +338,7 @@ module.exports = {
   safeDefaultBox: safeDefaultBox,
   rememberQuote: rememberQuote,
   quoteLogFields: quoteLogFields,
+  restoreQuoteLog: restoreQuoteLog,
   quoteBoxTotals: quoteBoxTotals,
   logEnvironment: logEnvironment,
   settingsRecord: settingsRecord,

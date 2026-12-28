@@ -1,5 +1,6 @@
 var mapper = require("./freightcom-map.js");
 var fixtures = require("./fixtures.js");
+var apilog = require("./apilog.js");
 
 var TEST_URL = "https://customer-external-api.ssd-test.freightcom.com";
 var PROD_URL = "https://external-api.freightcom.com";
@@ -13,40 +14,107 @@ function baseUrl(environment) {
 }
 
 /**
+ * Returns the diagnostic environment mark for a Freightcom call.
+ */
+function callEnv(environment) {
+  if (fixtures.fixturesEnabled()) {
+    return "fixture";
+  }
+  return environment === "production" ? "production" : "test";
+}
+
+/**
  * Sends one Freightcom request with the API key in Authorization.
- * Never logs the key.
+ * The diagnostic log records the call with the key redacted. Logging never throws.
  */
 function send(environment, apiKey, method, path, body) {
-  var res = $http.send({
-    url: baseUrl(environment) + path,
-    method: method,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: apiKey,
-    },
-    body: body ? JSON.stringify(body) : "",
-    timeout: 60,
-  });
+  var url = baseUrl(environment) + path;
+  var started = Date.now();
+  var res;
+  try {
+    res = $http.send({
+      url: url,
+      method: method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: apiKey,
+      },
+      body: body ? JSON.stringify(body) : "",
+      timeout: 60,
+    });
+  } catch (err) {
+    apilog.recordCall({
+      env: callEnv(environment),
+      method: method,
+      endpoint: path,
+      url: url,
+      request: body || null,
+      status: null,
+      response: null,
+      elapsedMs: Date.now() - started,
+      error: String(err && err.message ? err.message : err),
+      secrets: apiKey ? [apiKey] : [],
+    });
+    throw err;
+  }
   var json = {};
   try {
     json = res.json || {};
-  } catch (err) {
+  } catch (parseErr) {
     json = {};
   }
+  apilog.recordCall({
+    env: callEnv(environment),
+    method: method,
+    endpoint: path,
+    url: url,
+    request: body || null,
+    status: res.statusCode,
+    response: apilog.loggableBody(res.body, json, apiKey ? [apiKey] : []),
+    elapsedMs: Date.now() - started,
+    error: null,
+    secrets: apiKey ? [apiKey] : [],
+  });
   return { statusCode: res.statusCode, json: json, body: res.body };
+}
+
+/**
+ * Logs a fixture Freightcom call with env=fixture and the payload that would have been sent.
+ */
+function logFixture(environment, method, path, request, response, started, ref) {
+  apilog.recordCall({
+    env: "fixture",
+    fixture: true,
+    method: method,
+    endpoint: path,
+    url: "fixture://" + String(path || "").replace(/^\//, ""),
+    request: request || null,
+    status: 200,
+    response: response,
+    elapsedMs: Date.now() - started,
+    ref: ref || "",
+    error: null,
+  });
 }
 
 /**
  * Starts a rate request. Uses recorded fixtures when enabled.
  */
 function startRate(environment, apiKey, quote) {
-  if (fixtures.fixturesEnabled()) {
-    return fixtures.startRate(quote);
-  }
   var payload = mapper.rateRequest(quote);
+  if (fixtures.fixturesEnabled()) {
+    var started = Date.now();
+    var fixtureStarted = fixtures.startRate(quote);
+    logFixture(environment, "POST", "/rate", payload, fixtureStarted, started, fixtureStarted.request_id);
+    apilog.setRef(fixtureStarted.request_id);
+    return fixtureStarted;
+  }
   var res = send(environment, apiKey, "POST", "/rate", payload);
   if (res.statusCode >= 400) {
     throw new Error(errorMessage(res, "Freightcom rate request failed"));
+  }
+  if (res.json && res.json.request_id) {
+    apilog.setRef(res.json.request_id);
   }
   return { request_id: res.json.request_id, fixture: false };
 }
@@ -55,8 +123,12 @@ function startRate(environment, apiKey, quote) {
  * Polls GET /rate/{id} until done or the poll budget is exhausted.
  */
 function pollRate(environment, apiKey, requestId) {
+  apilog.setRef(requestId);
   if (fixtures.fixturesEnabled()) {
-    return fixtures.pollRate(requestId);
+    var started = Date.now();
+    var fixturePayload = fixtures.pollRate(requestId);
+    logFixture(environment, "GET", "/rate/" + requestId, null, fixturePayload, started, requestId);
+    return fixturePayload;
   }
   var res = send(environment, apiKey, "GET", "/rate/" + requestId, null);
   if (res.statusCode >= 400) {
@@ -84,7 +156,10 @@ function waitForRates(environment, apiKey, requestId) {
  */
 function paymentMethods(environment, apiKey) {
   if (fixtures.fixturesEnabled()) {
-    return fixtures.paymentMethods();
+    var started = Date.now();
+    var fixtureMethods = fixtures.paymentMethods();
+    logFixture(environment, "GET", "/finance/payment-methods", null, fixtureMethods, started, "");
+    return fixtureMethods;
   }
   var res = send(environment, apiKey, "GET", "/finance/payment-methods", null);
   if (res.statusCode >= 400) {
@@ -104,13 +179,30 @@ function paymentMethods(environment, apiKey) {
  * Books a shipment. Uses recorded fixtures when enabled.
  */
 function startShipment(environment, apiKey, quote, booking, rate) {
-  if (fixtures.fixturesEnabled()) {
-    return fixtures.startShipment(quote, booking, rate);
-  }
   var payload = mapper.shipmentRequest(quote, booking, rate);
+  if (fixtures.fixturesEnabled()) {
+    var started = Date.now();
+    var fixtureStarted = fixtures.startShipment(quote, booking, rate);
+    logFixture(
+      environment,
+      "POST",
+      "/shipment",
+      payload,
+      fixtureStarted,
+      started,
+      fixtureStarted.id || payload.unique_id
+    );
+    if (fixtureStarted.id) {
+      apilog.setRef(fixtureStarted.id);
+    }
+    return fixtureStarted;
+  }
   var res = send(environment, apiKey, "POST", "/shipment", payload);
   if (res.statusCode >= 400) {
     throw new Error(errorMessage(res, "Freightcom booking failed"));
+  }
+  if (res.json && res.json.id) {
+    apilog.setRef(res.json.id);
   }
   return { id: res.json.id, fixture: false };
 }
@@ -119,8 +211,15 @@ function startShipment(environment, apiKey, quote, booking, rate) {
  * Polls GET /shipment/{id}.
  */
 function pollShipment(environment, apiKey, shipmentId) {
+  apilog.setRef(shipmentId);
   if (fixtures.fixturesEnabled()) {
-    return fixtures.pollShipment(shipmentId);
+    var started = Date.now();
+    var fixturePayload = fixtures.pollShipment(shipmentId);
+    logFixture(environment, "GET", "/shipment/" + shipmentId, null, fixturePayload, started, shipmentId);
+    if (fixturePayload && fixturePayload.documents) {
+      logFixtureDocuments(fixturePayload.documents, shipmentId);
+    }
+    return fixturePayload;
   }
   var res = send(environment, apiKey, "GET", "/shipment/" + shipmentId, null);
   if (res.statusCode === 202 || res.statusCode === 404) {
@@ -133,10 +232,66 @@ function pollShipment(environment, apiKey, shipmentId) {
 }
 
 /**
+ * Records fixture label, BOL, and customs document reads as diagnostic document calls.
+ */
+function logFixtureDocuments(documents, shipmentId) {
+  var started = Date.now();
+  var labels = (documents && documents.labels) || [];
+  labels.forEach(function (label, index) {
+    logFixture(
+      "fixture",
+      "GET",
+      "fixture://label-" + (index + 1),
+      { name: label && label.name },
+      { binary: true, name: label && label.name },
+      started,
+      shipmentId
+    );
+  });
+  if (documents && documents.bol) {
+    logFixture("fixture", "GET", "fixture://bol", { name: documents.bol.name }, { binary: true, name: documents.bol.name }, started, shipmentId);
+  }
+  if (documents && documents.customs) {
+    logFixture("fixture", "GET", "fixture://customs", { name: documents.customs.name }, { binary: true, name: documents.customs.name }, started, shipmentId);
+  }
+}
+
+/**
  * Downloads a Freightcom document URL and returns base64 PDF bytes.
+ * The diagnostic log stores status and byte length, not the PDF bytes.
  */
 function downloadPdf(url) {
-  var res = $http.send({ url: url, method: "GET", timeout: 60 });
+  var started = Date.now();
+  var res;
+  try {
+    res = $http.send({ url: url, method: "GET", timeout: 60 });
+  } catch (err) {
+    apilog.recordCall({
+      kind: "book",
+      document: true,
+      method: "GET",
+      endpoint: apilog.redactUrl(url),
+      url: url,
+      request: null,
+      status: null,
+      response: null,
+      elapsedMs: Date.now() - started,
+      error: String(err && err.message ? err.message : err),
+    });
+    throw err;
+  }
+  apilog.recordCall({
+    kind: "book",
+    document: true,
+    method: "GET",
+    endpoint: apilog.redactUrl(url),
+    url: url,
+    request: null,
+    status: res.statusCode,
+    response: apilog.loggableBody(res.body, null, []),
+    elapsedMs: Date.now() - started,
+    error: res.statusCode >= 400 ? "Could not download Freightcom document" : null,
+  });
   if (res.statusCode >= 400) {
     throw new Error("Could not download Freightcom document");
   }

@@ -61,6 +61,63 @@
   max-width: 720px;
 }
 
+/* Log view only. Issue #5 owns shared layout and the app bar. */
+.screen.log-screen {
+  max-width: 960px;
+}
+
+.log-toolbar {
+  margin-bottom: var(--space-3);
+}
+
+.log-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.log-entry {
+  display: block;
+  padding: var(--space-4);
+}
+
+.log-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.log-kind {
+  font-weight: 500;
+}
+
+.log-meta {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-support);
+}
+
+.log-entry.error .log-kind {
+  color: var(--md-sys-color-error);
+}
+
+.log-detail {
+  margin-top: var(--space-3);
+}
+
+.log-detail pre {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  overflow: auto;
+  max-height: 280px;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--md-sys-shape-corner-small);
+  font-size: var(--type-support);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .auth {
   max-width: 360px;
   margin: 48px auto 0;

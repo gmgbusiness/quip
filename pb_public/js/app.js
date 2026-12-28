@@ -36,6 +36,9 @@ var state = {
   fromPlacesToken: "",
   fromPlacesTimer: 0,
   editingAddressId: "",
+  logKind: "",
+  logEntries: [],
+  logOpenId: "",
 };
 
 /**
@@ -207,7 +210,7 @@ function showScreen(name) {
   });
   var authed = name !== "login" && name !== "2fa";
   setHidden("bar-actions", !authed);
-  setHidden("bar-back", name !== "settings" && name !== "customs" && name !== "rates" && name !== "booking");
+  setHidden("bar-back", name !== "settings" && name !== "log" && name !== "customs" && name !== "rates" && name !== "booking");
   var steps = {
     rate: "Step 1 of 2",
     customs: "Step 1 of 2",
@@ -215,6 +218,7 @@ function showScreen(name) {
     booking: "Booking",
     booked: "Booked",
     settings: "Settings",
+    log: "API log",
   };
   setText("step", steps[name] || "");
 }
@@ -1417,6 +1421,195 @@ function newShipment() {
 }
 
 /**
+ * Pretty-prints a log payload for the expanded entry and the copy button.
+ */
+function formatLogJson(value) {
+  if (value == null || value === "") {
+    return "";
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch (err) {
+    return String(value);
+  }
+}
+
+/**
+ * Builds the bug-report text for one diagnostic entry.
+ */
+function logEntryReport(entry) {
+  return formatLogJson(entry);
+}
+
+/**
+ * Loads diagnostic log entries for the current filter.
+ */
+function loadApiLog() {
+  var query = state.logKind ? ("?kind=" + encodeURIComponent(state.logKind)) : "";
+  showError("log-err", "");
+  return api("GET", "/api/quip/api-log" + query).then(function (data) {
+    state.logEntries = data.items || [];
+    var retention = data.retention || {};
+    setText(
+      "log-retention",
+      "Retention: last " + (retention.maxEntries || 500) + " entries, and at most " +
+        Math.round((retention.maxBytes || 2097152) / (1024 * 1024)) + " MB."
+    );
+    renderApiLog();
+  }).catch(function (err) {
+    showError("log-err", err.message);
+  });
+}
+
+/**
+ * Renders diagnostic entries as expandable Material cards, newest first.
+ */
+function renderApiLog() {
+  var root = document.getElementById("log-list");
+  if (!root) {
+    return;
+  }
+  root.innerHTML = "";
+  setHidden("log-empty", state.logEntries.length > 0);
+  state.logEntries.forEach(function (entry) {
+    var card = document.createElement("md-filled-card");
+    card.className = "log-entry" + (entry.error || (entry.status && entry.status >= 400) ? " error" : "");
+    var head = document.createElement("div");
+    head.className = "log-entry-head";
+    var kind = document.createElement("span");
+    kind.className = "log-kind";
+    kind.textContent = (entry.kind || "call") + " · " + (entry.method || "") + " " + (entry.endpoint || "");
+    var meta = document.createElement("span");
+    meta.className = "log-meta";
+    meta.textContent = (entry.ts || "") + " · env=" + (entry.env || "") +
+      (entry.status != null ? " · " + entry.status : "") +
+      (entry.elapsedMs != null ? " · " + entry.elapsedMs + " ms" : "") +
+      (entry.ref ? " · " + entry.ref : "");
+    var expand = document.createElement("md-text-button");
+    expand.type = "button";
+    expand.textContent = state.logOpenId === entry.id ? "Hide" : "Expand";
+    /**
+     * Toggles the request and response for this diagnostic entry.
+     */
+    expand.addEventListener("click", function () {
+      state.logOpenId = state.logOpenId === entry.id ? "" : entry.id;
+      renderApiLog();
+    });
+    head.appendChild(kind);
+    head.appendChild(meta);
+    head.appendChild(expand);
+    card.appendChild(head);
+    if (state.logOpenId === entry.id) {
+      var detail = document.createElement("div");
+      detail.className = "log-detail";
+      var reqLabel = document.createElement("p");
+      reqLabel.className = "group-label";
+      reqLabel.textContent = "Request";
+      var reqPre = document.createElement("pre");
+      reqPre.textContent = formatLogJson({
+        url: entry.url,
+        method: entry.method,
+        payload: entry.request,
+      });
+      var resLabel = document.createElement("p");
+      resLabel.className = "group-label";
+      resLabel.textContent = "Response";
+      var resPre = document.createElement("pre");
+      resPre.textContent = formatLogJson({
+        status: entry.status,
+        body: entry.response,
+        error: entry.error,
+        elapsedMs: entry.elapsedMs,
+      });
+      var copy = document.createElement("md-outlined-button");
+      copy.type = "button";
+      copy.textContent = "Copy for bug report";
+      /**
+       * Copies this entry so it can be pasted into a bug report.
+       */
+      copy.addEventListener("click", function () {
+        copyLogEntry(entry);
+      });
+      detail.appendChild(reqLabel);
+      detail.appendChild(reqPre);
+      detail.appendChild(resLabel);
+      detail.appendChild(resPre);
+      detail.appendChild(copy);
+      card.appendChild(detail);
+    }
+    root.appendChild(card);
+  });
+}
+
+/**
+ * Copies one diagnostic entry to the clipboard for a bug report.
+ */
+function copyLogEntry(entry) {
+  var text = logEntryReport(entry);
+  /**
+   * Shows the copied confirmation after a successful clipboard write.
+   */
+  function copied() {
+    setHidden("log-copied", false);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(copied).catch(function () {
+      fallbackCopy(text);
+      copied();
+    });
+    return;
+  }
+  fallbackCopy(text);
+  copied();
+}
+
+/**
+ * Copies text with a temporary textarea when the clipboard API is unavailable.
+ */
+function fallbackCopy(text) {
+  var area = document.createElement("textarea");
+  area.value = text;
+  document.body.appendChild(area);
+  area.select();
+  try {
+    document.execCommand("copy");
+  } catch (err) {
+    showError("log-err", "Could not copy the log entry.");
+  }
+  document.body.removeChild(area);
+}
+
+/**
+ * Downloads the raw diagnostic JSONL file.
+ */
+function downloadApiLog() {
+  var headers = {};
+  if (state.token) {
+    headers.Authorization = state.token;
+  }
+  fetch("/api/quip/api-log/download", { headers: headers }).then(function (res) {
+    if (!res.ok) {
+      throw new Error("Could not download the log.");
+    }
+    return res.blob();
+  }).then(function (blob) {
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = "quip-api-log.jsonl";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }).catch(function (err) {
+    showError("log-err", err.message || "Could not download the log.");
+  });
+}
+
+/**
  * Fills Settings fields from public masked settings.
  */
 function fillSettingsForm() {
@@ -1755,6 +1948,34 @@ function bindUi() {
     fillSettingsForm();
     showScreen("settings");
   });
+  /**
+   * Opens the diagnostic API log from the top app bar.
+   */
+  document.getElementById("open-log").addEventListener("click", function () {
+    showScreen("log");
+    setHidden("log-copied", true);
+    loadApiLog();
+  });
+  /**
+   * Leaves the API log and returns to Get a rate.
+   */
+  document.getElementById("log-back").addEventListener("click", function () {
+    showScreen("rate");
+  });
+  document.getElementById("download-log").addEventListener("click", downloadApiLog);
+  $all("md-filter-chip[data-log-kind]").forEach(function (chip) {
+    /**
+     * Filters the diagnostic log by rate, book, poll, places, or error.
+     */
+    chip.addEventListener("click", function () {
+      $all("md-filter-chip[data-log-kind]").forEach(function (other) {
+        other.selected = other === chip;
+      });
+      state.logKind = chip.getAttribute("data-log-kind") || "";
+      state.logOpenId = "";
+      loadApiLog();
+    });
+  });
   document.getElementById("bar-back").addEventListener("click", goBack);
   /**
    * Leaves Settings and returns to Get a rate.
@@ -1890,7 +2111,7 @@ function bindUi() {
  * Returns from nested screens using the top-bar Back action.
  */
 function goBack() {
-  if (state.screen === "settings") {
+  if (state.screen === "settings" || state.screen === "log") {
     showScreen("rate");
   } else if (state.screen === "customs") {
     showScreen("rate");

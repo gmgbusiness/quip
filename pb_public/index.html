@@ -22,6 +22,9 @@
     <span class="brand">Quip</span>
     <span class="step" id="step"></span>
     <div class="bar-actions" id="bar-actions" hidden>
+      <md-icon-button id="open-log" aria-label="API log" type="button">
+        <md-icon>history</md-icon>
+      </md-icon-button>
       <md-icon-button id="open-settings" aria-label="Settings" type="button">
         <md-icon>settings</md-icon>
       </md-icon-button>
@@ -285,6 +288,30 @@
         <md-filled-button id="save-settings" type="button">Save</md-filled-button>
       </div>
       <p class="support" id="settings-saved" hidden>Saved.</p>
+    </section>
+
+    <section class="screen log-screen" id="screen-log" data-screen="log" hidden>
+      <h1 class="md-typescale-headline-small">API log</h1>
+      <p class="support">Freightcom and Places calls, newest first. API keys are redacted. Same login as Settings.</p>
+      <p class="support" id="log-retention"></p>
+      <md-chip-set aria-label="Filter log entries">
+        <md-filter-chip label="All" data-log-kind="" selected></md-filter-chip>
+        <md-filter-chip label="Rate" data-log-kind="rate"></md-filter-chip>
+        <md-filter-chip label="Book" data-log-kind="book"></md-filter-chip>
+        <md-filter-chip label="Poll" data-log-kind="poll"></md-filter-chip>
+        <md-filter-chip label="Places" data-log-kind="places"></md-filter-chip>
+        <md-filter-chip label="Error" data-log-kind="error"></md-filter-chip>
+      </md-chip-set>
+      <div class="row log-toolbar">
+        <md-outlined-button id="download-log" type="button">Download raw log</md-outlined-button>
+      </div>
+      <p class="err" id="log-err" hidden></p>
+      <p class="support" id="log-copied" hidden>Copied.</p>
+      <p class="support" id="log-empty" hidden>No diagnostic entries yet.</p>
+      <div class="log-list" id="log-list"></div>
+      <div class="actions">
+        <md-text-button id="log-back" type="button">Back</md-text-button>
+      </div>
     </section>
   </main>
   <div class="print-root" id="print-root" hidden></div>
