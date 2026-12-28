@@ -9,6 +9,7 @@ const store = require("../pb_hooks/lib/store.js");
 const freightcom = require("../pb_hooks/lib/freightcom.js");
 const places = require("../pb_hooks/lib/places.js");
 const apilog = require("../pb_hooks/lib/apilog.js");
+const addressParse = require("../pb_public/js/address-parse.js");
 
 /**
  * Dummy 2FA accepts any six digits and rejects other strings.
@@ -473,5 +474,227 @@ describe("API diagnostic log", function () {
     store.restoreQuoteLog(fields);
     var again = store.quoteLogFields("rate-1", { name: "Purolator Ground", price: "18.42", currency: "CAD" }, "fixture");
     assert.equal(again.from, "Warehouse");
+  });
+});
+
+/**
+ * Local paragraph parser fills structured address fields without Places or Freightcom.
+ */
+describe("paragraph address parse", function () {
+  /**
+   * Canadian comma form fills street, suite, city, province, and spaced postal code.
+   */
+  it("parses a Canadian comma address with suite and spaced postal code", function () {
+    var parsed = addressParse.parseAddress("123 Main St, Suite 400, Toronto, ON M5J 2L6");
+    assert.equal(parsed.street, "123 Main St");
+    assert.equal(parsed.unit, "Suite 400");
+    assert.equal(parsed.city, "Toronto");
+    assert.equal(parsed.province, "ON");
+    assert.equal(parsed.postalCode, "M5J 2L6");
+    assert.equal(parsed.country, "");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * Canadian postal codes parse with or without the middle space.
+   */
+  it("parses a Canadian postal code without a space", function () {
+    var parsed = addressParse.parseAddress("123 Main St, Suite 400, Toronto, ON M5J2L6");
+    assert.equal(parsed.postalCode, "M5J 2L6");
+    assert.equal(parsed.city, "Toronto");
+  });
+
+  /**
+   * Province full names map to the same abbreviation as ON.
+   */
+  it("parses a Canadian province full name", function () {
+    var parsed = addressParse.parseAddress("123 Main St, Toronto, Ontario M5J 2L6");
+    assert.equal(parsed.province, "ON");
+    assert.equal(parsed.city, "Toronto");
+  });
+
+  /**
+   * Unit 4 is taken from its own comma part.
+   */
+  it("parses Unit 4 as the unit field", function () {
+    var parsed = addressParse.parseAddress("123 Main St, Unit 4, Toronto, ON M5J 2L6");
+    assert.equal(parsed.unit, "Unit 4");
+    assert.equal(parsed.street, "123 Main St");
+  });
+
+  /**
+   * Hash-style units such as #4 land in the unit field.
+   */
+  it("parses a #4 unit", function () {
+    var parsed = addressParse.parseAddress("123 Main St, #4, Toronto, ON M5J 2L6");
+    assert.match(parsed.unit, /4/);
+    assert.equal(parsed.street, "123 Main St");
+  });
+
+  /**
+   * Civic unit prefix 4-123 Main St splits unit and street.
+   */
+  it("parses a unit-prefixed civic street", function () {
+    var parsed = addressParse.parseAddress("4-123 Main St, Toronto, ON M5J 2L6");
+    assert.equal(parsed.unit, "4");
+    assert.equal(parsed.street, "123 Main St");
+  });
+
+  /**
+   * US comma form fills street, city, state, and ZIP.
+   */
+  it("parses a US address with city, state, and ZIP", function () {
+    var parsed = addressParse.parseAddress("456 Elm Ave, Austin, TX 78701");
+    assert.equal(parsed.street, "456 Elm Ave");
+    assert.equal(parsed.city, "Austin");
+    assert.equal(parsed.province, "TX");
+    assert.equal(parsed.postalCode, "78701");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * ZIP+4 stays intact in the postal field.
+   */
+  it("parses a US ZIP+4", function () {
+    var parsed = addressParse.parseAddress("456 Elm Ave, Austin, TX 78701-1234");
+    assert.equal(parsed.postalCode, "78701-1234");
+    assert.equal(parsed.city, "Austin");
+  });
+
+  /**
+   * A company line before the street maps to the existing company field.
+   */
+  it("parses a name/company line before the street", function () {
+    var parsed = addressParse.parseAddress("Acme Corp\n123 Main St\nToronto, ON M5J 2L6");
+    assert.equal(parsed.company, "Acme Corp");
+    assert.equal(parsed.street, "123 Main St");
+    assert.equal(parsed.city, "Toronto");
+    assert.equal(parsed.province, "ON");
+    assert.equal(parsed.postalCode, "M5J 2L6");
+  });
+
+  /**
+   * Multi-line street, suite, and locality parse the same way as the comma form.
+   */
+  it("parses a multi-line Canadian address", function () {
+    var parsed = addressParse.parseAddress("123 Main St\nSuite 400\nToronto, ON M5J 2L6");
+    assert.equal(parsed.street, "123 Main St");
+    assert.equal(parsed.unit, "Suite 400");
+    assert.equal(parsed.city, "Toronto");
+    assert.equal(parsed.postalCode, "M5J 2L6");
+  });
+
+  /**
+   * A Canada line sets country CA.
+   */
+  it("sets country from a Canada line", function () {
+    var parsed = addressParse.parseAddress("123 Main St, Toronto, ON M5J 2L6\nCanada");
+    assert.equal(parsed.country, "CA");
+  });
+
+  /**
+   * USA and United States both set country US.
+   */
+  it("sets country from USA and United States lines", function () {
+    assert.equal(addressParse.parseAddress("456 Elm Ave, Austin, TX 78701\nUSA").country, "US");
+    assert.equal(addressParse.parseAddress("456 Elm Ave, Austin, TX 78701\nUnited States").country, "US");
+  });
+
+  /**
+   * Absent country leaves country blank so the form keeps its current selection.
+   */
+  it("leaves country blank when no country line is present", function () {
+    var parsed = addressParse.parseAddress("123 Main St, Toronto, ON M5J 2L6");
+    assert.equal(parsed.country, "");
+    var applied = addressParse.applyParsedFields({ country: "CA" }, parsed, { paste: true });
+    assert.equal(applied.country, "CA");
+  });
+
+  /**
+   * International best-effort fills postal code, city, and country, and does not force province.
+   */
+  it("parses an international address without forcing province", function () {
+    var parsed = addressParse.parseAddress("10 Downing Street\nLondon SW1A 2AA\nUnited Kingdom");
+    assert.equal(parsed.street, "10 Downing Street");
+    assert.equal(parsed.city, "London");
+    assert.equal(parsed.postalCode, "SW1A 2AA");
+    assert.equal(parsed.country, "GB");
+    assert.equal(parsed.province, "");
+  });
+
+  /**
+   * Empty input fills nothing and is not flagged.
+   */
+  it("returns empty fields for empty input", function () {
+    var parsed = addressParse.parseAddress("");
+    assert.equal(parsed.street, "");
+    assert.equal(parsed.city, "");
+    assert.equal(parsed.remainder, "");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * A lone personal name fills the existing name field.
+   */
+  it("parses a name-only paragraph", function () {
+    var parsed = addressParse.parseAddress("Jane Doe");
+    assert.equal(parsed.name, "Jane Doe");
+    assert.equal(parsed.street, "");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * A lone postal code fills postalCode only.
+   */
+  it("parses a postal-code-only paragraph", function () {
+    var parsed = addressParse.parseAddress("M5J 2L6");
+    assert.equal(parsed.postalCode, "M5J 2L6");
+    assert.equal(parsed.street, "");
+    assert.equal(parsed.city, "");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * Garbage fills nothing and flags the remainder.
+   */
+  it("flags garbage input and fills nothing", function () {
+    var parsed = addressParse.parseAddress("asdf qwer zxcv");
+    assert.equal(parsed.street, "");
+    assert.equal(parsed.city, "");
+    assert.equal(parsed.name, "");
+    assert.equal(parsed.postalCode, "");
+    assert.equal(parsed.remainder, "asdf qwer zxcv");
+    assert.equal(parsed.flagged, true);
+  });
+
+  /**
+   * Re-paste overwrites a field that was edited after the previous parse.
+   */
+  it("overwrites fields on re-paste", function () {
+    var first = addressParse.parseAddress("123 Main St, Suite 400, Toronto, ON M5J 2L6");
+    var current = addressParse.applyParsedFields({
+      name: "", company: "", street: "", unit: "", city: "", province: "", postalCode: "", country: "CA",
+    }, first, { paste: true });
+    current.city = "Ottawa";
+    var second = addressParse.parseAddress("456 Elm Ave, Austin, TX 78701");
+    var pasted = addressParse.applyParsedFields(current, second, { paste: true, handEdited: { city: true } });
+    assert.equal(pasted.city, "Austin");
+    assert.equal(pasted.province, "TX");
+    assert.equal(pasted.street, "456 Elm Ave");
+  });
+
+  /**
+   * A blur parse leaves a field the user edited by hand after the previous parse.
+   */
+  it("preserves a hand-edited field on blur parse", function () {
+    var parsed = addressParse.parseAddress("123 Main St, Suite 400, Toronto, ON M5J 2L6");
+    var current = addressParse.applyParsedFields({
+      name: "", company: "", street: "", unit: "", city: "", province: "", postalCode: "", country: "CA",
+    }, parsed, { paste: true });
+    current.city = "Ottawa";
+    var blurred = addressParse.applyParsedFields(current, parsed, { paste: false, handEdited: { city: true } });
+    assert.equal(blurred.city, "Ottawa");
+    assert.equal(blurred.street, "123 Main St");
+    assert.equal(blurred.postalCode, "M5J 2L6");
   });
 });

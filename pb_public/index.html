@@ -74,6 +74,8 @@
       <md-filled-card class="inline-form" id="from-form" hidden></md-filled-card>
 
       <p class="group-label">Deliver to</p>
+      <!-- Paragraph entry is local parse only. Structured fields stay the source of truth and this field is not stored. -->
+      <md-outlined-text-field id="to-paste" type="textarea" rows="4" label="Paste address" supporting-text="Paste or type a full address. Parsed when you paste or leave this field."></md-outlined-text-field>
       <!-- Recipient name, company, phone, and email sit beyond the ASCII wireframe so booking can name a consignee. -->
       <div class="row">
         <md-outlined-text-field class="grow" id="to-name" label="Recipient name" autocomplete="name" supporting-text=" "></md-outlined-text-field>
@@ -317,6 +319,7 @@
   </main>
   <div class="print-root" id="print-root" hidden></div>
   <script src="/js/countries.js"></script>
+  <script src="/js/address-parse.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

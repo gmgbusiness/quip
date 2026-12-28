@@ -39,6 +39,8 @@ var state = {
   logKind: "",
   logEntries: [],
   logOpenId: "",
+  destParse: { applied: false, handEdited: {}, applying: false },
+  fromParse: { applied: false, handEdited: {}, applying: false },
 };
 
 /**
@@ -501,6 +503,242 @@ function emptyProduct() {
 }
 
 /**
+ * Country list passed into the local parser so international country lines resolve.
+ */
+function parseCountryOptions() {
+  return typeof QUIP_COUNTRIES === "undefined" ? [] : QUIP_COUNTRIES;
+}
+
+/**
+ * Reads destination structured fields. The paragraph field is not included.
+ */
+function readDestParseFields() {
+  return {
+    name: fieldValue("to-name"),
+    company: fieldValue("to-company"),
+    street: fieldValue("to-address"),
+    unit: fieldValue("to-unit"),
+    city: fieldValue("to-city"),
+    province: fieldValue("to-province"),
+    postalCode: fieldValue("to-postal"),
+    country: fieldValue("to-country") || "CA",
+  };
+}
+
+/**
+ * Writes destination structured fields after a local parse.
+ */
+function writeDestParseFields(fields) {
+  setFieldValue("to-name", fields.name);
+  setFieldValue("to-company", fields.company);
+  setFieldValue("to-address", fields.street);
+  setFieldValue("to-unit", fields.unit);
+  setFieldValue("to-city", fields.city);
+  setFieldValue("to-province", fields.province);
+  setFieldValue("to-postal", fields.postalCode);
+  if (fields.country) {
+    setFieldValue("to-country", fields.country);
+  }
+}
+
+/**
+ * Reads ship-from structured fields from the inline form.
+ */
+function readFromParseFields(root) {
+  /**
+   * Reads one data-addr field from the ship-from form.
+   */
+  function addr(name) {
+    var field = root.querySelector("[data-addr='" + name + "']");
+    return field && field.value != null ? String(field.value) : "";
+  }
+  return {
+    name: addr("name"),
+    company: addr("company"),
+    street: addr("street"),
+    unit: addr("unit"),
+    city: addr("city"),
+    province: addr("province"),
+    postalCode: addr("postalCode"),
+    country: addr("country") || "CA",
+  };
+}
+
+/**
+ * Writes ship-from structured fields after a local parse.
+ */
+function writeFromParseFields(root, fields) {
+  setAddrField(root, "name", fields.name);
+  setAddrField(root, "company", fields.company);
+  setAddrField(root, "street", fields.street);
+  setAddrField(root, "unit", fields.unit);
+  setAddrField(root, "city", fields.city);
+  setAddrField(root, "province", fields.province);
+  setAddrField(root, "postalCode", fields.postalCode);
+  if (fields.country) {
+    setAddrField(root, "country", fields.country);
+  }
+}
+
+/**
+ * Flags leftover paragraph text, or clears the flag when the parse consumed everything.
+ */
+function flagParagraphField(field, parsed) {
+  if (!field) {
+    return;
+  }
+  if (parsed.flagged) {
+    field.value = parsed.remainder;
+    field.error = true;
+    field.errorText = "Some of this address could not be parsed. The leftover text is still in this field.";
+    return;
+  }
+  field.value = "";
+  field.error = false;
+  field.errorText = "";
+}
+
+/**
+ * Parses the paragraph field into structured values without calling Places or Freightcom.
+ * Paste re-parses every field. Blur leaves a field the user edited by hand after the last parse.
+ */
+function runParagraphParse(field, parseState, readFields, writeFields, paste) {
+  var parser = window.QuipAddressParse;
+  var parsed;
+  var next;
+  if (!parser || !field) {
+    return;
+  }
+  parsed = parser.parseAddress(field.value, { countries: parseCountryOptions() });
+  parseState.applying = true;
+  next = parser.applyParsedFields(readFields(), parsed, {
+    paste: !!paste,
+    handEdited: paste ? {} : parseState.handEdited,
+  });
+  writeFields(next);
+  parseState.applying = false;
+  parseState.applied = true;
+  if (paste) {
+    parseState.handEdited = {};
+  }
+  flagParagraphField(field, parsed);
+}
+
+/**
+ * Marks a structured field as hand-edited so a later blur parse will not overwrite it.
+ */
+function markParseHandEdited(parseState, fieldName) {
+  if (!parseState || parseState.applying || !parseState.applied) {
+    return;
+  }
+  parseState.handEdited[fieldName] = true;
+}
+
+/**
+ * Binds paste, blur, and hand-edit tracking on the destination paragraph field.
+ */
+function bindDestParse() {
+  var field = document.getElementById("to-paste");
+  var map = {
+    "to-name": "name",
+    "to-company": "company",
+    "to-address": "street",
+    "to-unit": "unit",
+    "to-city": "city",
+    "to-province": "province",
+    "to-postal": "postalCode",
+    "to-country": "country",
+  };
+  if (!field) {
+    return;
+  }
+  /**
+   * Re-parses the destination paragraph after a paste.
+   */
+  field.addEventListener("paste", function () {
+    window.setTimeout(function () {
+      runParagraphParse(field, state.destParse, readDestParseFields, writeDestParseFields, true);
+    }, 0);
+  });
+  /**
+   * Parses the destination paragraph when the field loses focus.
+   */
+  field.addEventListener("focusout", function () {
+    runParagraphParse(field, state.destParse, readDestParseFields, writeDestParseFields, false);
+  });
+  Object.keys(map).forEach(function (id) {
+    var structured = document.getElementById(id);
+    if (!structured) {
+      return;
+    }
+    /**
+     * Records a hand edit on a destination structured field.
+     */
+    structured.addEventListener("input", function () {
+      markParseHandEdited(state.destParse, map[id]);
+    });
+    structured.addEventListener("change", function () {
+      markParseHandEdited(state.destParse, map[id]);
+    });
+  });
+}
+
+/**
+ * Binds paste, blur, and hand-edit tracking on a ship-from paragraph field.
+ */
+function bindShipFromParse(containerId) {
+  var root = document.getElementById(containerId);
+  var field = root && root.querySelector("[data-addr-paste]");
+  var map = {
+    name: "name",
+    company: "company",
+    street: "street",
+    unit: "unit",
+    city: "city",
+    province: "province",
+    postalCode: "postalCode",
+    country: "country",
+  };
+  if (!field) {
+    return;
+  }
+  /**
+   * Re-parses the ship-from paragraph after a paste.
+   */
+  field.addEventListener("paste", function () {
+    window.setTimeout(function () {
+      runParagraphParse(field, state.fromParse, function () {
+        return readFromParseFields(root);
+      }, function (fields) {
+        writeFromParseFields(root, fields);
+      }, true);
+    }, 0);
+  });
+  /**
+   * Parses the ship-from paragraph when the field loses focus.
+   */
+  field.addEventListener("focusout", function () {
+    runParagraphParse(field, state.fromParse, function () {
+      return readFromParseFields(root);
+    }, function (fields) {
+      writeFromParseFields(root, fields);
+    }, false);
+  });
+  Object.keys(map).forEach(function (name) {
+    var structured = root.querySelector("[data-addr='" + name + "']");
+    if (!structured) {
+      return;
+    }
+    /**
+     * Records a hand edit on a ship-from structured field.
+     */
+    structured.addEventListener("input", function () {
+      markParseHandEdited(state.fromParse, map[name]);
+    });
+  });
+}
+
+/**
  * Builds the inline ship-from address form used on Get a rate and Settings.
  */
 function renderAddressForm(containerId, address) {
@@ -521,7 +759,9 @@ function renderAddressForm(containerId, address) {
     isDefault: false,
   };
   root.hidden = false;
+  state.fromParse = { applied: false, handEdited: {}, applying: false };
   root.innerHTML =
+    '<md-outlined-text-field data-addr-paste type="textarea" rows="4" label="Paste address" supporting-text="Paste or type a full address. Parsed when you paste or leave this field."></md-outlined-text-field>' +
     '<md-outlined-text-field data-addr="label" label="Label" value="' + escapeAttr(current.label) + '"></md-outlined-text-field>' +
     '<md-outlined-text-field data-addr="name" label="Contact name" value="' + escapeAttr(current.name) + '" autocomplete="name"></md-outlined-text-field>' +
     '<md-outlined-text-field data-addr="company" label="Company" value="' + escapeAttr(current.company) + '" autocomplete="organization"></md-outlined-text-field>' +
@@ -578,6 +818,7 @@ function renderAddressForm(containerId, address) {
       onFromAddressInput(containerId);
     });
   }
+  bindShipFromParse(containerId);
   reserveRowSupportingText(root);
 }
 
@@ -2120,6 +2361,7 @@ function bindUi() {
     saveSettings({ clearGooglePlacesKey: true });
   });
   document.getElementById("to-address").addEventListener("input", onAddressInput);
+  bindDestParse();
   bindExclusiveChips("data-loc", function (value) {
     state.locationType = value;
   });
