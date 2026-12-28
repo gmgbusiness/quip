@@ -68,7 +68,7 @@
       <h1 class="md-typescale-headline-small">Get a rate</h1>
       <p class="group-label">Ship from</p>
       <div class="row">
-        <md-outlined-select class="grow" id="from-select" label="Saved address" supporting-text=" "></md-outlined-select>
+        <md-outlined-select class="grow" id="from-select" label="Saved address"></md-outlined-select>
         <md-outlined-button id="add-from" type="button">Add address</md-outlined-button>
       </div>
       <md-filled-card class="inline-form" id="from-form" hidden></md-filled-card>
@@ -78,23 +78,23 @@
       <md-outlined-text-field id="to-paste" type="textarea" rows="4" label="Paste address" supporting-text="Paste or type a full address. Parsed when you paste or leave this field."></md-outlined-text-field>
       <!-- Recipient name, company, phone, and email sit beyond the ASCII wireframe so booking can name a consignee. -->
       <div class="row">
-        <md-outlined-text-field class="grow" id="to-name" label="Recipient name" autocomplete="name" supporting-text=" "></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="to-company" label="Company" autocomplete="organization" supporting-text=" "></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-name" label="Recipient name" autocomplete="name"></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-company" label="Company" autocomplete="organization"></md-outlined-text-field>
       </div>
       <div class="row">
-        <md-outlined-text-field class="grow" id="to-phone" label="Phone" autocomplete="tel" supporting-text=" "></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-phone" label="Phone" autocomplete="tel"></md-outlined-text-field>
         <md-outlined-text-field class="grow" id="to-email" label="Email" autocomplete="email" supporting-text="Required on both ends for international shipments."></md-outlined-text-field>
       </div>
       <md-outlined-text-field id="to-address" label="Address" autocomplete="street-address" supporting-text="Autocomplete by Google Places"></md-outlined-text-field>
       <ul class="places-list" id="places-list" hidden></ul>
       <p class="err" id="places-err" hidden></p>
       <div class="row">
-        <md-outlined-text-field class="grow" id="to-postal" label="Postal code" autocomplete="postal-code" supporting-text=" "></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="to-unit" label="Unit / suite" autocomplete="address-line2" supporting-text=" "></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-postal" label="Postal code" autocomplete="postal-code"></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-unit" label="Unit / suite" autocomplete="address-line2"></md-outlined-text-field>
       </div>
       <div class="row">
-        <md-outlined-text-field class="grow" id="to-city" label="City" autocomplete="address-level2" supporting-text=" "></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="to-province" label="Province / state" autocomplete="address-level1" supporting-text=" "></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-city" label="City" autocomplete="address-level2"></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-province" label="Province / state" autocomplete="address-level1"></md-outlined-text-field>
       </div>
       <!-- Country was added beyond the ASCII wireframe so customs can appear when destination is outside Canada. -->
       <md-outlined-select id="to-country" label="Country" supporting-text="Added beyond the wireframe so customs can appear when destination is outside Canada.">
@@ -141,13 +141,13 @@
         <md-filter-chip label="Duties: receiver (DDU)" data-duty="ddu"></md-filter-chip>
       </md-chip-set>
       <div class="row">
-        <md-outlined-select class="grow" id="classification" label="Classification" supporting-text=" ">
+        <md-outlined-select class="grow" id="classification" label="Classification">
           <md-select-option selected value="B2B"><div slot="headline">B2B</div></md-select-option>
           <md-select-option value="B2C"><div slot="headline">B2C</div></md-select-option>
           <md-select-option value="C2B"><div slot="headline">C2B</div></md-select-option>
           <md-select-option value="C2C"><div slot="headline">C2C</div></md-select-option>
         </md-outlined-select>
-        <md-outlined-select class="grow" id="broker" label="Broker" supporting-text=" ">
+        <md-outlined-select class="grow" id="broker" label="Broker">
           <md-select-option selected value="freightcom"><div slot="headline">Freightcom</div></md-select-option>
           <md-select-option value="carrier"><div slot="headline">Carrier</div></md-select-option>
         </md-outlined-select>
@@ -181,13 +181,13 @@
         <md-filter-chip label="Drop-off" data-pick="drop"></md-filter-chip>
       </md-chip-set>
       <div class="row" id="times">
-        <md-outlined-text-field class="grow" id="ready-time" label="Ready time" value="14h" supporting-text=" "></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="closing-time" label="Closing time" value="17h" supporting-text=" "></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="ready-time" label="Ready time" value="14h"></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="closing-time" label="Closing time" value="17h"></md-outlined-text-field>
       </div>
       <p class="group-label">References and value</p>
       <div class="row">
-        <md-outlined-text-field class="grow" id="order-ref" label="Order reference" supporting-text=" "></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="declared-value" label="Declared value (CAD)" supporting-text=" "></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="order-ref" label="Order reference"></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="declared-value" label="Declared value (CAD)"></md-outlined-text-field>
       </div>
       <label class="check-row">
         <md-checkbox id="insurance" checked touch-target="wrapper" aria-label="Insurance on declared value"></md-checkbox>
@@ -262,8 +262,8 @@
       <md-filled-card class="inline-form" id="settings-form" hidden></md-filled-card>
       <p class="group-label">API keys</p>
       <div class="row">
-        <md-outlined-text-field class="grow" id="fc-key-display" label="Freightcom API key" readonly supporting-text=" "></md-outlined-text-field>
-        <md-outlined-select class="grow" id="environment" label="Environment" supporting-text=" ">
+        <md-outlined-text-field class="grow" id="fc-key-display" label="Freightcom API key" readonly></md-outlined-text-field>
+        <md-outlined-select class="grow" id="environment" label="Environment">
           <md-select-option selected value="test"><div slot="headline">Test</div></md-select-option>
           <md-select-option value="production"><div slot="headline">Production</div></md-select-option>
         </md-outlined-select>
@@ -281,10 +281,10 @@
       <p class="err" id="settings-err" hidden></p>
       <p class="group-label">Default box</p>
       <div class="dims">
-        <md-outlined-text-field id="def-weight" label="Weight kg" supporting-text=" "></md-outlined-text-field>
-        <md-outlined-text-field id="def-length" label="Length cm" supporting-text=" "></md-outlined-text-field>
-        <md-outlined-text-field id="def-width" label="Width cm" supporting-text=" "></md-outlined-text-field>
-        <md-outlined-text-field id="def-height" label="Height cm" supporting-text=" "></md-outlined-text-field>
+        <md-outlined-text-field id="def-weight" label="Weight kg"></md-outlined-text-field>
+        <md-outlined-text-field id="def-length" label="Length cm"></md-outlined-text-field>
+        <md-outlined-text-field id="def-width" label="Width cm"></md-outlined-text-field>
+        <md-outlined-text-field id="def-height" label="Height cm"></md-outlined-text-field>
       </div>
       <div class="actions">
         <md-text-button id="settings-back" type="button">Back</md-text-button>

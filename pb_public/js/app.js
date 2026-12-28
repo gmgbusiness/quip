@@ -263,15 +263,20 @@ function applyEnvironmentChip(environment) {
 }
 
 /**
- * Reserves a supporting-text line on paired row fields so one helper line
- * does not drop the neighbouring field off the shared grid.
+ * Marks paired fields that have no helper text so CSS can reserve the
+ * supporting-text line outside the 56px Material outline. A blank
+ * supporting-text value is treated as empty: that line collapses and would
+ * otherwise let a stretched host grow the outline.
  */
 function reserveRowSupportingText(root) {
-  $all(".row", root || document).forEach(function (row) {
-    $all("md-outlined-text-field, md-outlined-select", row).forEach(function (field) {
-      if (!field.supportingText) {
-        field.supportingText = " ";
+  $all(".row, .dims", root || document).forEach(function (group) {
+    $all("md-outlined-text-field, md-outlined-select", group).forEach(function (field) {
+      var text = String(field.supportingText || field.getAttribute("supporting-text") || "").trim();
+      if (!text && field.hasAttribute("supporting-text")) {
+        field.removeAttribute("supporting-text");
+        field.supportingText = "";
       }
+      field.classList.toggle("support-reserve", !text);
     });
   });
 }
@@ -418,11 +423,11 @@ function renderBoxes() {
     var wrap = document.createElement("div");
     wrap.className = "dims";
     wrap.innerHTML =
-      '<md-outlined-text-field data-box="' + index + '" data-field="weightKg" label="Weight kg" value="' + escapeAttr(box.weightKg) + '" supporting-text=" "></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="lengthCm" label="Length cm" value="' + escapeAttr(box.lengthCm) + '" supporting-text=" "></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="widthCm" label="Width cm" value="' + escapeAttr(box.widthCm) + '" supporting-text=" "></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="heightCm" label="Height cm" value="' + escapeAttr(box.heightCm) + '" supporting-text=" "></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(box.quantity) + '" supporting-text=" "></md-outlined-text-field>';
+      '<md-outlined-text-field data-box="' + index + '" data-field="weightKg" label="Weight kg" value="' + escapeAttr(box.weightKg) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-box="' + index + '" data-field="lengthCm" label="Length cm" value="' + escapeAttr(box.lengthCm) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-box="' + index + '" data-field="widthCm" label="Width cm" value="' + escapeAttr(box.widthCm) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-box="' + index + '" data-field="heightCm" label="Height cm" value="' + escapeAttr(box.heightCm) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-box="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(box.quantity) + '"></md-outlined-text-field>';
     root.appendChild(wrap);
   });
   $all("[data-box]").forEach(function (field) {
@@ -448,13 +453,13 @@ function renderProducts() {
     card.innerHTML =
       "<p class=\"group-label\">Product " + (index + 1) + "</p>" +
       '<div class="row">' +
-      '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="description" label="Description" value="' + escapeAttr(product.description) + '" supporting-text=" "></md-outlined-text-field>' +
-      '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="hsCode" label="HS code" value="' + escapeAttr(product.hsCode) + '" supporting-text=" "></md-outlined-text-field>' +
+      '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="description" label="Description" value="' + escapeAttr(product.description) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="hsCode" label="HS code" value="' + escapeAttr(product.hsCode) + '"></md-outlined-text-field>' +
       "</div>" +
       '<div class="dims three">' +
-      '<md-outlined-text-field data-product="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(product.quantity) + '" supporting-text=" "></md-outlined-text-field>' +
-      '<md-outlined-text-field data-product="' + index + '" data-field="unitValue" label="Unit value" value="' + escapeAttr(product.unitValue) + '" supporting-text=" "></md-outlined-text-field>' +
-      '<md-outlined-text-field data-product="' + index + '" data-field="origin" label="Origin" value="' + escapeAttr(product.origin) + '" supporting-text=" "></md-outlined-text-field>' +
+      '<md-outlined-text-field data-product="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(product.quantity) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-product="' + index + '" data-field="unitValue" label="Unit value" value="' + escapeAttr(product.unitValue) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-product="' + index + '" data-field="origin" label="Origin" value="' + escapeAttr(product.origin) + '"></md-outlined-text-field>' +
       "</div>" +
       '<md-outlined-text-field data-product="' + index + '" data-field="sku" label="SKU" value="' + escapeAttr(product.sku) + '"></md-outlined-text-field>' +
       '<label class="check-row"><md-checkbox data-product="' + index + '" data-field="fdaRegulated" touch-target="wrapper" aria-label="FDA-regulated"' + (product.fdaRegulated ? " checked" : "") + "></md-checkbox><span>FDA-regulated</span></label>" +
@@ -769,12 +774,12 @@ function renderAddressForm(containerId, address) {
     '<ul class="places-list" data-from-places hidden></ul>' +
     '<p class="err" data-from-places-err hidden></p>' +
     '<div class="row">' +
-    '<md-outlined-text-field class="grow" data-addr="unit" label="Unit" value="' + escapeAttr(current.unit) + '" autocomplete="address-line2" supporting-text=" "></md-outlined-text-field>' +
-    '<md-outlined-text-field class="grow" data-addr="city" label="City" value="' + escapeAttr(current.city) + '" autocomplete="address-level2" supporting-text=" "></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="unit" label="Unit" value="' + escapeAttr(current.unit) + '" autocomplete="address-line2"></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="city" label="City" value="' + escapeAttr(current.city) + '" autocomplete="address-level2"></md-outlined-text-field>' +
     "</div>" +
     '<div class="row">' +
-    '<md-outlined-text-field class="grow" data-addr="province" label="Province / state" value="' + escapeAttr(current.province) + '" autocomplete="address-level1" supporting-text=" "></md-outlined-text-field>' +
-    '<md-outlined-text-field class="grow" data-addr="postalCode" label="Postal code" value="' + escapeAttr(current.postalCode) + '" autocomplete="postal-code" supporting-text=" "></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="province" label="Province / state" value="' + escapeAttr(current.province) + '" autocomplete="address-level1"></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="postalCode" label="Postal code" value="' + escapeAttr(current.postalCode) + '" autocomplete="postal-code"></md-outlined-text-field>' +
     "</div>" +
     '<md-outlined-text-field data-addr="country" label="Country" value="' + escapeAttr(current.country || "CA") + '" autocomplete="country" supporting-text="Country on ship-from is needed for international customs."></md-outlined-text-field>' +
     '<md-outlined-select data-addr="locationType" label="Location type">' +
@@ -783,8 +788,8 @@ function renderAddressForm(containerId, address) {
     '<md-select-option value="limited"' + (current.locationType === "limited" ? " selected" : "") + '><div slot="headline">Limited access</div></md-select-option>' +
     "</md-outlined-select>" +
     '<div class="row">' +
-    '<md-outlined-text-field class="grow" data-addr="phone" label="Phone" value="' + escapeAttr(current.phone) + '" autocomplete="tel" supporting-text=" "></md-outlined-text-field>' +
-    '<md-outlined-text-field class="grow" data-addr="email" label="Email" value="' + escapeAttr(current.email) + '" autocomplete="email" supporting-text=" "></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="phone" label="Phone" value="' + escapeAttr(current.phone) + '" autocomplete="tel"></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="email" label="Email" value="' + escapeAttr(current.email) + '" autocomplete="email"></md-outlined-text-field>' +
     "</div>" +
     '<label class="check-row"><md-checkbox data-addr="isDefault" touch-target="wrapper" aria-label="Default address"' + (current.isDefault ? " checked" : "") + "></md-checkbox><span>Default address</span></label>" +
     '<p class="err" data-addr-err hidden></p>' +

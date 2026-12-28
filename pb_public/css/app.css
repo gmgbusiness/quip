@@ -175,10 +175,17 @@ md-outlined-select {
   align-items: flex-start;
 }
 
-/* Reserve the Material 3 supporting-text line so paired fields share a baseline. */
-.row > md-outlined-text-field,
-.row > md-outlined-select {
-  min-height: calc(56px + var(--field-supporting-reserve));
+/* Keep the Material outline at 56px. A blank supporting-text line collapses,
+   and a min-height on the host then stretches the outline into that reserve.
+   Pad the supporting-text line outside the outline so paired fields still
+   share a baseline. */
+.row > md-outlined-text-field.support-reserve,
+.row > md-outlined-select.support-reserve,
+.row > md-outlined-text-field:not([supporting-text]),
+.row > md-outlined-select:not([supporting-text]),
+.dims md-outlined-text-field.support-reserve,
+.dims md-outlined-text-field:not([supporting-text]) {
+  padding-bottom: var(--field-supporting-reserve);
 }
 
 .row > md-outlined-button,
@@ -201,10 +208,6 @@ md-outlined-select {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
-}
-
-.dims md-outlined-text-field {
-  min-height: calc(56px + var(--field-supporting-reserve));
 }
 
 .dims.three {
@@ -402,13 +405,32 @@ md-icon-button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  /* Keep the wordmark, environment chip, and icon buttons on one row. */
   .bar {
-    flex-wrap: wrap;
-    padding: var(--space-2) var(--layout-margin);
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    padding: 0 var(--layout-margin);
+  }
+
+  .brand,
+  .env-chip,
+  .bar-actions,
+  #bar-back {
+    flex-shrink: 0;
   }
 
   .step {
-    margin-left: 0;
+    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Settings and the log add a Back button; drop the step label so it cannot
+     collapse to a clipped fragment beside Production. */
+  .bar:has(#bar-back:not([hidden])) .step {
+    display: none;
   }
 }
 
