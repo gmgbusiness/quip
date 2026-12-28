@@ -1,35 +1,42 @@
+var apilog = require("./apilog.js");
+
 /**
  * Calls Google Places Autocomplete with a session token. Essentials only.
  * A non-OK Google status is returned as an error so the UI can degrade visibly.
+ * The diagnostic log stores the URL with the key redacted.
  */
 function autocomplete(apiKey, input, sessionToken) {
   var url = "https://maps.googleapis.com/maps/api/place/autocomplete/json" +
     "?input=" + encodeURIComponent(input) +
     "&key=" + encodeURIComponent(apiKey) +
     "&sessiontoken=" + encodeURIComponent(sessionToken || "");
-  var res = $http.send({ url: url, method: "GET", timeout: 20 });
-  var json = res.json || {};
-  var status = String(json.status || "");
-  if (status && status !== "OK" && status !== "ZERO_RESULTS") {
+  return placesGet(apiKey, url, "GET", "/maps/api/place/autocomplete/json", {
+    input: input,
+    sessiontoken: sessionToken || "",
+  }, function (res, json) {
+    var status = String(json.status || "");
+    if (status && status !== "OK" && status !== "ZERO_RESULTS") {
+      return {
+        error: true,
+        status: status,
+        message: placesErrorMessage(status),
+        predictions: [],
+      };
+    }
+    var predictions = json.predictions || [];
     return {
-      error: true,
-      status: status,
-      message: placesErrorMessage(status),
-      predictions: [],
+      error: false,
+      status: status || "OK",
+      predictions: predictions.map(function (item) {
+        return { placeId: item.place_id, description: item.description };
+      }),
     };
-  }
-  var predictions = json.predictions || [];
-  return {
-    error: false,
-    status: status || "OK",
-    predictions: predictions.map(function (item) {
-      return { placeId: item.place_id, description: item.description };
-    }),
-  };
+  });
 }
 
 /**
  * Loads Place Details using Essentials address fields only.
+ * The diagnostic log stores the URL with the key redacted.
  */
 function details(apiKey, placeId, sessionToken) {
   var url = "https://maps.googleapis.com/maps/api/place/details/json" +
@@ -37,20 +44,71 @@ function details(apiKey, placeId, sessionToken) {
     "&fields=address_component,formatted_address" +
     "&key=" + encodeURIComponent(apiKey) +
     "&sessiontoken=" + encodeURIComponent(sessionToken || "");
-  var res = $http.send({ url: url, method: "GET", timeout: 20 });
-  var json = res.json || {};
-  var status = String(json.status || "");
-  if (status && status !== "OK") {
-    return {
-      error: true,
-      status: status,
-      message: placesErrorMessage(status),
-    };
+  return placesGet(apiKey, url, "GET", "/maps/api/place/details/json", {
+    place_id: placeId,
+    fields: "address_component,formatted_address",
+    sessiontoken: sessionToken || "",
+  }, function (res, json) {
+    var status = String(json.status || "");
+    if (status && status !== "OK") {
+      return {
+        error: true,
+        status: status,
+        message: placesErrorMessage(status),
+      };
+    }
+    var parsed = parseAddress(json.result || {});
+    parsed.error = false;
+    parsed.status = status || "OK";
+    return parsed;
+  });
+}
+
+/**
+ * Sends one Places GET, logs the redacted request and the raw response, then maps it.
+ * Transport errors are logged as raised and rethrown.
+ */
+function placesGet(apiKey, url, method, endpoint, request, mapResult) {
+  var started = Date.now();
+  var secrets = apiKey ? [apiKey] : [];
+  var res;
+  try {
+    res = $http.send({ url: url, method: method, timeout: 20 });
+  } catch (err) {
+    apilog.recordCall({
+      kind: "places",
+      method: method,
+      endpoint: endpoint,
+      url: url,
+      request: request,
+      status: null,
+      response: null,
+      elapsedMs: Date.now() - started,
+      error: String(err && err.message ? err.message : err),
+      secrets: secrets,
+    });
+    throw err;
   }
-  var parsed = parseAddress(json.result || {});
-  parsed.error = false;
-  parsed.status = status || "OK";
-  return parsed;
+  var json = {};
+  try {
+    json = res.json || {};
+  } catch (parseErr) {
+    json = {};
+  }
+  var mapped = mapResult(res, json);
+  apilog.recordCall({
+    kind: "places",
+    method: method,
+    endpoint: endpoint,
+    url: url,
+    request: request,
+    status: res.statusCode,
+    response: apilog.loggableBody(res.body, json, secrets),
+    elapsedMs: Date.now() - started,
+    error: mapped && mapped.error ? (mapped.message || mapped.status) : null,
+    secrets: secrets,
+  });
+  return mapped;
 }
 
 /**

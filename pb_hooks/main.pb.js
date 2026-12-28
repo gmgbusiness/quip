@@ -169,12 +169,19 @@ routerAdd("POST", "/api/quip/places/autocomplete", (e) => {
   http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var places = require(__hooks + "/lib/places.js");
+  var apilog = require(__hooks + "/lib/apilog.js");
   var key = store.placesKey(e.app);
   if (!key) {
     return e.json(200, { degraded: true, predictions: [] });
   }
   var body = http.readBody(e);
-  var result = places.autocomplete(key, body.input || "", body.sessionToken || "");
+  apilog.begin(apilog.contextFromApp(e.app, ""));
+  var result;
+  try {
+    result = places.autocomplete(key, body.input || "", body.sessionToken || "");
+  } finally {
+    apilog.end();
+  }
   if (result.error) {
     return e.json(200, {
       degraded: true,
@@ -198,8 +205,15 @@ routerAdd("POST", "/api/quip/places/details", (e) => {
   if (!key) {
     return e.json(200, { degraded: true });
   }
+  var apilog = require(__hooks + "/lib/apilog.js");
   var body = http.readBody(e);
-  var result = places.details(key, body.placeId || "", body.sessionToken || "");
+  apilog.begin(apilog.contextFromApp(e.app, ""));
+  var result;
+  try {
+    result = places.details(key, body.placeId || "", body.sessionToken || "");
+  } finally {
+    apilog.end();
+  }
   if (result.error) {
     return e.json(200, {
       degraded: true,
@@ -227,7 +241,14 @@ routerAdd("POST", "/api/quip/rates", (e) => {
   if (!mapper.internationalEmailsReady(quote)) {
     throw new BadRequestError("International shipments need an email on both the ship-from address and the destination.");
   }
-  var started = freightcom.startRate(store.environment(e.app), key, quote);
+  var apilog = require(__hooks + "/lib/apilog.js");
+  apilog.begin(apilog.contextFromApp(e.app, ""));
+  var started;
+  try {
+    started = freightcom.startRate(store.environment(e.app), key, quote);
+  } finally {
+    apilog.end();
+  }
   store.rememberQuote(started.request_id, quote);
   return e.json(202, started);
 }, $apis.requireAuth("users"));
@@ -244,7 +265,14 @@ routerAdd("GET", "/api/quip/rates/{id}", (e) => {
   if (!key) {
     throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
   }
-  var payload = freightcom.pollRate(store.environment(e.app), key, e.request.pathValue("id"));
+  var apilog = require(__hooks + "/lib/apilog.js");
+  apilog.begin(apilog.contextFromApp(e.app, e.request.pathValue("id")));
+  var payload;
+  try {
+    payload = freightcom.pollRate(store.environment(e.app), key, e.request.pathValue("id"));
+  } finally {
+    apilog.end();
+  }
   var done = payload.status && payload.status.done;
   var rates = done ? freightcom.mapper.normalizeRates(payload) : [];
   if (done && rates.length) {
@@ -254,7 +282,12 @@ routerAdd("GET", "/api/quip/rates/{id}", (e) => {
       store.logEnvironment(store.environment(e.app), require(__hooks + "/lib/fixtures.js").fixturesEnabled())
     );
     if (fields) {
-      store.logQuote(e.app, fields);
+      var wrote = apilog.safeBusinessAppend(function () {
+        store.logQuote(e.app, fields);
+      });
+      if (!wrote) {
+        store.restoreQuoteLog(fields);
+      }
     }
   }
   return e.json(200, {
@@ -277,7 +310,13 @@ routerAdd("GET", "/api/quip/payment-methods", (e) => {
   if (!key) {
     throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
   }
-  return e.json(200, { items: freightcom.paymentMethods(store.environment(e.app), key) });
+  var apilog = require(__hooks + "/lib/apilog.js");
+  apilog.begin(apilog.contextFromApp(e.app, ""));
+  try {
+    return e.json(200, { items: freightcom.paymentMethods(store.environment(e.app), key) });
+  } finally {
+    apilog.end();
+  }
 }, $apis.requireAuth("users"));
 
 /**
@@ -312,7 +351,14 @@ routerAdd("POST", "/api/quip/book", (e) => {
       fixture: !!prior.get("fixture"),
     });
   }
-  var started = freightcom.startShipment(store.environment(e.app), key, body.quote, body.booking, body.rate);
+  var apilog = require(__hooks + "/lib/apilog.js");
+  apilog.begin(apilog.contextFromApp(e.app, ""));
+  var started;
+  try {
+    started = freightcom.startShipment(store.environment(e.app), key, body.quote, body.booking, body.rate);
+  } finally {
+    apilog.end();
+  }
   if (started.error) {
     throw new BadRequestError(started.message || "Booking failed");
   }
@@ -343,7 +389,14 @@ routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
     return e.json(200, http.shipmentPublic(record));
   }
   var key = store.freightcomKey(e.app);
-  var payload = freightcom.pollShipment(store.environment(e.app), key, record.get("freightcomId"));
+  var apilog = require(__hooks + "/lib/apilog.js");
+  apilog.begin(apilog.contextFromApp(e.app, record.get("freightcomId")));
+  var payload;
+  try {
+    payload = freightcom.pollShipment(store.environment(e.app), key, record.get("freightcomId"));
+  } finally {
+    apilog.end();
+  }
   if (payload.error) {
     record.set("status", "failed");
     e.app.save(record);
@@ -357,7 +410,13 @@ routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
   if (!ready && !(shipment && shipment.id)) {
     return e.json(200, { id: record.id, status: "submitted", fixture: !!payload.fixture });
   }
-  var documents = payload.documents || http.collectDocuments(freightcom, shipment);
+  var documents;
+  apilog.begin(apilog.contextFromApp(e.app, record.get("freightcomId")));
+  try {
+    documents = payload.documents || http.collectDocuments(freightcom, shipment);
+  } finally {
+    apilog.end();
+  }
   record.set("status", "booked");
   record.set("reference", shipment.unique_id || shipment.id || record.get("freightcomId"));
   record.set("tracking", shipment.primary_tracking_number || "");
@@ -368,13 +427,15 @@ routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
   e.app.save(record);
   var bookingPayload = http.parseJsonField(record.get("payload"));
   var rate = bookingPayload.rate || {};
-  store.logBooked(e.app, {
-    ref: record.get("reference"),
-    carrier: record.get("carrier"),
-    price: rate.price || "",
-    currency: rate.currency || "CAD",
-    tracking: record.get("tracking"),
-    env: store.logEnvironment(store.environment(e.app), !!record.get("fixture")),
+  apilog.safeBusinessAppend(function () {
+    store.logBooked(e.app, {
+      ref: record.get("reference"),
+      carrier: record.get("carrier"),
+      price: rate.price || "",
+      currency: rate.currency || "CAD",
+      tracking: record.get("tracking"),
+      env: store.logEnvironment(store.environment(e.app), !!record.get("fixture")),
+    });
   });
   return e.json(200, http.shipmentPublic(record));
 }, $apis.requireAuth("users"));
@@ -403,4 +464,44 @@ routerAdd("GET", "/api/quip/shipments/{id}/documents/{kind}", (e) => {
   e.response.header().set("Content-Type", "application/pdf");
   e.response.header().set("Content-Disposition", "inline; filename=\"" + (file.name || kind + ".pdf") + "\"");
   return e.blob(200, "application/pdf", bytes);
+}, $apis.requireAuth("users"));
+
+/**
+ * Lists diagnostic API log entries newest first. Same login gate as Settings.
+ */
+routerAdd("GET", "/api/quip/api-log", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var apilog = require(__hooks + "/lib/apilog.js");
+  var kind = "";
+  try {
+    kind = String(e.request.url.query().get("kind") || "");
+  } catch (err) {
+    kind = "";
+  }
+  if (kind && ["rate", "book", "poll", "places", "error"].indexOf(kind) === -1) {
+    throw new BadRequestError("Unknown log filter");
+  }
+  return e.json(200, {
+    items: apilog.listEntries(e.app, kind),
+    retention: { maxEntries: apilog.MAX_ENTRIES, maxBytes: apilog.MAX_BYTES },
+  });
+}, $apis.requireAuth("users"));
+
+/**
+ * Downloads the raw diagnostic JSONL log. Same login gate as Settings.
+ */
+routerAdd("GET", "/api/quip/api-log/download", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  http.requireVerified(e);
+  var apilog = require(__hooks + "/lib/apilog.js");
+  var text = apilog.readRaw(e.app);
+  var bytes = [];
+  var i = 0;
+  for (i = 0; i < text.length; i++) {
+    bytes.push(text.charCodeAt(i) & 255);
+  }
+  e.response.header().set("Content-Type", "application/x-ndjson");
+  e.response.header().set("Content-Disposition", "attachment; filename=\"quip-api-log.jsonl\"");
+  return e.blob(200, "application/x-ndjson", bytes);
 }, $apis.requireAuth("users"));

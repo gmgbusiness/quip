@@ -37,6 +37,12 @@ Freightcom and Google Places keys are entered in Settings, stored in PocketBase,
 
 Restrict the Google Places key by server IP address and Places APIs. Do not use an HTTP referrer restriction: Quip proxies Places on the server, so a referrer-restricted key fails. Set a quota cap in Google Cloud. The free monthly allowance is 10,000 Autocomplete requests and 10,000 Place Details Essentials requests.
 
+## API log
+
+The API log records every outbound Freightcom and Places call: timestamp, environment, endpoint, redacted request, response status and body, elapsed time, and transport errors. Open it from the app bar after sign-in. The same login as Settings is required. Download the raw JSONL file from that view. The existing `log.txt` QUOTE/BOOKED history is unchanged.
+
+Retention is capped at 500 entries or 2 MB, whichever binds first. Oldest entries are dropped so the volume cannot grow without limit. Diagnostic logging is retried and never fails a rate, book, or poll.
+
 ## Tests
 
 ```bash

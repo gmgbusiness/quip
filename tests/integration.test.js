@@ -256,4 +256,61 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
       assert.equal(failed.status, 400);
     });
   });
+
+  /**
+   * The diagnostic log is behind the same login as Settings.
+   */
+  it("rejects an unauthenticated diagnostic log read", function () {
+    return api("GET", "/api/quip/api-log").then(function (res) {
+      assert.equal(res.status, 401);
+    });
+  });
+
+  /**
+   * Fixture Freightcom calls are stored with env=fixture, and the API key is absent.
+   */
+  it("logs fixture rate calls without the Freightcom key", function () {
+    var quote = {
+      from: {
+        label: "Warehouse",
+        name: "Shipper",
+        street: "100 Rue Example",
+        city: "Montreal",
+        province: "QC",
+        postalCode: "H2Y2M4",
+        country: "CA",
+        email: "shipper@quip.local",
+      },
+      to: {
+        name: "Recipient",
+        street: "417 Rue Saint-Pierre",
+        city: "Montreal",
+        province: "QC",
+        postalCode: "H2Y2M4",
+        country: "CA",
+        email: "recv@example.com",
+      },
+      boxes: [{ weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25, quantity: 1 }],
+      service: "parcel",
+    };
+    return api("POST", "/api/quip/settings", { freightcomApiKey: "fixture-key" }, token).then(function () {
+      return api("POST", "/api/quip/rates", quote, token);
+    }).then(function (started) {
+      assert.equal(started.status, 202);
+      return pollRates(started.data.request_id, 0);
+    }).then(function (rates) {
+      assert.equal(rates.data.done, true);
+      return api("GET", "/api/quip/api-log?kind=rate", null, token);
+    }).then(function (log) {
+      assert.equal(log.status, 200);
+      assert.ok(log.data.items.length >= 1);
+      assert.equal(log.data.items[0].env, "fixture");
+      var encoded = JSON.stringify(log.data);
+      assert.equal(encoded.indexOf("fixture-key"), -1);
+      return api("GET", "/api/quip/api-log?kind=poll", null, token);
+    }).then(function (polls) {
+      assert.ok(polls.data.items.length >= 1);
+      assert.equal(polls.data.items[0].env, "fixture");
+    });
+  });
 });
