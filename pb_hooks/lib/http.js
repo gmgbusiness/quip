@@ -8,7 +8,7 @@ function requireVerified(e) {
   }
   var twofa = require(__hooks + "/lib/twofa.js");
   var record = e.app.findRecordById("users", e.auth.id);
-  if (!twofa.isTwoFactorVerified(record)) {
+  if (!twofa.isTwoFactorVerified(record, twofa.requestToken(e))) {
     throw new ForbiddenError("Two-factor verification required");
   }
 }
@@ -84,11 +84,12 @@ function shipmentPublic(record) {
     carrier: record.get("carrier"),
     tracking: record.get("tracking"),
     environment: record.get("environment"),
+    fixture: !!record.get("fixture"),
+    uniqueId: record.get("uniqueId") || "",
     labelCount: labels.length,
     hasBol: !!(documents.bol && documents.bol.pdfBase64),
     hasCustoms: !!(documents.customs && documents.customs.pdfBase64),
     payload: parseJsonField(record.get("payload")),
-    fixture: !!(parseJsonField(record.get("payload")).fixture) || record.get("environment") === "fixture",
   };
 }
 

@@ -7,13 +7,38 @@ function verifyTwoFactor(code) {
 }
 
 /**
- * Returns true when the authenticated user has completed the second factor.
+ * Reads the bearer token from the current request Authorization header.
  */
-function isTwoFactorVerified(record) {
-  return !!(record && record.get("twoFactorVerified"));
+function requestToken(e) {
+  var header = "";
+  try {
+    header = e.request.header.get("Authorization") || "";
+  } catch (err) {
+    header = "";
+  }
+  return String(header).replace(/^Bearer\s+/i, "").trim();
+}
+
+/**
+ * Returns true when this session's token completed dummy 2FA.
+ * Verification is bound to the auth token so another browser stays challenged.
+ */
+function isTwoFactorVerified(record, token) {
+  if (!record || !record.get("twoFactorVerified")) {
+    return false;
+  }
+  var stored = String(record.get("twoFactorToken") || "");
+  if (!stored) {
+    return false;
+  }
+  if (!token) {
+    return false;
+  }
+  return stored === String(token);
 }
 
 module.exports = {
   verifyTwoFactor: verifyTwoFactor,
   isTwoFactorVerified: isTwoFactorVerified,
+  requestToken: requestToken,
 };

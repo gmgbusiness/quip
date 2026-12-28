@@ -6,6 +6,7 @@ const EMAIL = process.env.QUIP_TEST_EMAIL || "";
 const PASSWORD = process.env.QUIP_TEST_PASSWORD || "";
 
 var token = "";
+var stateAttempt = { id: "" };
 
 /**
  * Sends a JSON request to the running PocketBase test server.
@@ -118,6 +119,21 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
   /**
    * Missing Places key degrades autocomplete to plain entry.
    */
+  /**
+   * Unauthenticated callers cannot read Settings or collection records.
+   */
+  it("rejects unauthenticated settings and hides key collections", function () {
+    return api("GET", "/api/quip/settings").then(function (res) {
+      assert.equal(res.status, 401);
+      return api("GET", "/api/collections/settings/records");
+    }).then(function (records) {
+      assert.ok(records.status === 401 || records.status === 403 || records.status === 404);
+    });
+  });
+
+  /**
+   * Missing Places key degrades autocomplete to plain entry.
+   */
   it("degrades Places autocomplete when the Places key is missing", function () {
     return api("POST", "/api/quip/settings", { clearGooglePlacesKey: true }, token).then(function () {
       return api("POST", "/api/quip/places/autocomplete", { input: "417 Rue" }, token);
@@ -129,7 +145,9 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
 
   /**
    * Fixture rates, booking, international customs, timeout, and booking failure.
-   * Booking sends a stable attempt id, and a booked fixture shipment is marked fixture.
+   */
+  /**
+   * Fixture rates, booking, international customs, timeout, booking failure, and idempotent retry.
    */
   it("quotes, books, times out, and fails booking with fixtures", function () {
     var quote = {
@@ -151,7 +169,7 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
         postalCode: "H2Y2M4",
         country: "CA",
         locationType: "commercial",
-        email: "recv@quip.local",
+        email: "recv@example.com",
       },
       boxes: [{ weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25, quantity: 1 }],
       service: "parcel",
@@ -209,20 +227,29 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
     }).then(function (pay) {
       return api("POST", "/api/quip/book", {
         quote: quote,
-        booking: { paymentMethodId: pay.data.items[0].id, pickup: "pickup", readyTime: "14h", closingTime: "17h", insurance: true, declaredValue: "250", attemptId: "integration-attempt-1" },
+        booking: { paymentMethodId: pay.data.items[0].id, pickup: "pickup", readyTime: "14h", closingTime: "17h", insurance: true, declaredValue: "250", attemptId: "attempt-book-" + Date.now() },
         rate: { serviceId: "purolator.ground", name: "Purolator Ground", price: "18.42", currency: "CAD" },
       }, token);
     }).then(function (booked) {
       assert.equal(booked.status, 202);
+      stateAttempt.id = booked.data.id;
       return pollShipment(booked.data.id, 0);
     }).then(function (ready) {
       assert.equal(ready.data.status, "booked");
       assert.equal(ready.data.fixture, true);
+      return api("POST", "/api/quip/book", {
+        quote: quote,
+        booking: { paymentMethodId: "fixture-card", pickup: "pickup", readyTime: "14h", closingTime: "17h", attemptId: ready.data.uniqueId.replace(/^quip-/, "") },
+        rate: { serviceId: "purolator.ground", name: "Purolator Ground", price: "18.42", currency: "CAD" },
+      }, token);
+    }).then(function (retry) {
+      assert.equal(retry.status, 200);
+      assert.equal(retry.data.id, stateAttempt.id);
       var failQuote = JSON.parse(JSON.stringify(quote));
       failQuote.to.postalCode = "FAILBOOK";
       return api("POST", "/api/quip/book", {
         quote: failQuote,
-        booking: { paymentMethodId: "fixture-card", pickup: "drop", attemptId: "integration-attempt-fail" },
+        booking: { paymentMethodId: "fixture-card", pickup: "drop" },
         rate: { serviceId: "purolator.ground", name: "Purolator Ground", price: "18.42" },
       }, token);
     }).then(function (failed) {

@@ -1,4 +1,5 @@
 var pdf = require("./pdf.js");
+var mapper = require("./freightcom-map.js");
 
 /**
  * Recorded Freightcom-shaped responses used when QUIP_FREIGHTCOM_FIXTURES=1.
@@ -92,6 +93,10 @@ function startShipment(quote, booking, rate) {
   if (postal === "FAILBOOK") {
     return { error: true, message: "Fixture booking failure", fixture: true };
   }
+  var unique = mapper.bookingUniqueId(booking || {});
+  if (pending[unique] && pending[unique].kind === "shipment") {
+    return { id: pending[unique].id, fixture: true };
+  }
   var id = "fixture-ship-" + Date.now();
   pending[id] = {
     kind: "shipment",
@@ -99,7 +104,9 @@ function startShipment(quote, booking, rate) {
     quote: quote,
     booking: booking,
     rate: rate,
+    id: id,
   };
+  pending[unique] = pending[id];
   return { id: id, fixture: true };
 }
 
@@ -115,12 +122,22 @@ function pollShipment(id) {
   if (job.polls < 2) {
     return { status: "pending", fixture: true, id: id };
   }
-  var labelPdf = pdf.fixtureLabelPdf([
-    "FIXTURE LABEL — not from Freightcom",
-    (job.rate && job.rate.name) || "Carrier",
-    "FC-FIXTURE-0042",
-    "Box 1",
-  ]);
+  var packages = mapper.expandPackages((job.quote && job.quote.boxes) || []);
+  var labelCount = Math.max(1, packages.length);
+  var labels = [];
+  var labelDocs = [];
+  for (var i = 0; i < labelCount; i++) {
+    labels.push({ format: "pdf", size: "a6", url: "fixture://label-" + (i + 1), padded: false });
+    labelDocs.push({
+      name: "label-" + (i + 1) + ".pdf",
+      pdfBase64: pdf.toBase64(pdf.fixtureLabelPdf([
+        "FIXTURE LABEL — not from Freightcom",
+        (job.rate && job.rate.name) || "Carrier",
+        "FC-FIXTURE-0042",
+        "Box " + (i + 1),
+      ])),
+    });
+  }
   var bolPdf = pdf.fixtureLabelPdf(["FIXTURE BOL — not from Freightcom", "FC-FIXTURE-0042"]);
   var customsPdf = pdf.fixtureLabelPdf(["FIXTURE CUSTOMS INVOICE", "FC-FIXTURE-0042"]);
   var international = job.quote && job.quote.to && String(job.quote.to.country || "CA").toUpperCase() !== "CA";
@@ -132,7 +149,7 @@ function pollShipment(id) {
       id: id,
       unique_id: "FC-FIXTURE-0042",
       primary_tracking_number: "FIXTURETRACK001",
-      labels: [{ format: "pdf", size: "4x6", url: "fixture://label" }],
+      labels: labels,
       customs_invoice_url: international ? "fixture://customs" : "",
       bol_url: job.quote && job.quote.service === "pallet" ? "fixture://bol" : "",
       rate: {
@@ -142,7 +159,7 @@ function pollShipment(id) {
       },
     },
     documents: {
-      labels: [{ name: "label-1.pdf", pdfBase64: pdf.toBase64(labelPdf) }],
+      labels: labelDocs,
       bol: job.quote && job.quote.service === "pallet" ? { name: "bol.pdf", pdfBase64: pdf.toBase64(bolPdf) } : null,
       customs: international ? { name: "customs.pdf", pdfBase64: pdf.toBase64(customsPdf) } : null,
     },
@@ -155,6 +172,7 @@ function pollShipment(id) {
 function paymentMethods() {
   return [
     { id: "fixture-card", type: "credit-card", label: "Card on file .... 4242" },
+    { id: "fixture-terms", type: "net-terms", label: "Net Terms" },
   ];
 }
 

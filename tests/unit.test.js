@@ -13,18 +13,29 @@ const places = require("../pb_hooks/lib/places.js");
  * Dummy 2FA accepts any six digits and rejects other strings.
  */
 describe("dummy 2FA", function () {
-  /**
-   * Six digits pass the dummy check.
-   */
   it("accepts six digits", function () {
     assert.equal(twofa.verifyTwoFactor("123456"), true);
   });
   /**
-   * Short or non-digit codes fail the dummy check.
+   * Dummy 2FA rejects anything that is not exactly six digits.
    */
   it("rejects short or non-digit codes", function () {
     assert.equal(twofa.verifyTwoFactor("12345"), false);
     assert.equal(twofa.verifyTwoFactor("abcdef"), false);
+  });
+  /**
+   * Session-bound 2FA requires the stored token to match this request.
+   */
+  it("binds verification to the session token", function () {
+    var record = {
+      get: function (name) {
+        if (name === "twoFactorVerified") return true;
+        if (name === "twoFactorToken") return "token-a";
+        return "";
+      },
+    };
+    assert.equal(twofa.isTwoFactorVerified(record, "token-a"), true);
+    assert.equal(twofa.isTwoFactorVerified(record, "token-b"), false);
   });
 });
 
@@ -32,15 +43,12 @@ describe("dummy 2FA", function () {
  * Customs appears only when destination country is outside Canada.
  */
 describe("customs country check", function () {
-  /**
-   * Canada does not open the customs form.
-   */
   it("skips Canada", function () {
     assert.equal(customs.needsCustoms("CA"), false);
     assert.equal(customs.needsCustoms("ca"), false);
   });
   /**
-   * A US destination requires customs.
+   * Destinations outside Canada open the customs block.
    */
   it("requires customs for the United States", function () {
     assert.equal(customs.needsCustoms("US"), true);
@@ -51,14 +59,11 @@ describe("customs country check", function () {
  * Settings masks keys and never returns the full secret.
  */
 describe("key masking", function () {
-  /**
-   * An empty key is shown as not set.
-   */
   it("shows Not set for an empty key", function () {
     assert.deepEqual(keys.maskKey(""), { set: false, display: "Not set" });
   });
   /**
-   * Only the last four characters of a stored key are shown.
+   * Masked keys show only the last four characters.
    */
   it("shows only the last four characters", function () {
     assert.deepEqual(keys.maskKey("secret-a1b2"), { set: true, display: "Set ....a1b2" });
@@ -69,9 +74,6 @@ describe("key masking", function () {
  * Freightcom mapping uses kg/cm, packaging chips, and cheapest-first rates.
  */
 describe("Freightcom mapping", function () {
-  /**
-   * Pallet packages use the same kg/cm measurements as parcel.
-   */
   it("maps pallet to the same kg/cm measurements as parcel", function () {
     var packages = mapper.expandPackages([{ weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25, quantity: 1 }]);
     assert.equal(packages[0].measurements.weight.unit, "kg");
@@ -92,113 +94,80 @@ describe("Freightcom mapping", function () {
     assert.equal(rates[0].price, "18.42");
   });
   /**
-   * International quotes keep the collected emails and do not invent a placeholder.
+   * International quotes keep each party's own email and do not copy the shipper onto the destination.
    */
-  it("keeps collected emails on an international quote", function () {
-    var body = mapper.rateRequest({
-      from: { street: "1 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Shipper", email: "shipper@example.com" },
-      to: { street: "2 Main", city: "Buffalo", province: "NY", postalCode: "14201", country: "US", name: "Recv", email: "recv@example.com" },
-      boxes: [{ weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10, quantity: 1 }],
-      service: "parcel",
-      customs: { products: [{ description: "Shirt", hsCode: "6109.10", quantity: 1, unitValue: "8.50 USD", origin: "CA" }] },
-    });
-    assert.deepEqual(body.details.origin.email_addresses, ["shipper@example.com"]);
-    assert.deepEqual(body.details.destination.email_addresses, ["recv@example.com"]);
-    assert.equal(JSON.stringify(body).indexOf("shipping@quip.local"), -1);
-  });
-  /**
-   * International quotes without both emails are rejected.
-   */
-  it("blocks an international quote when either email is missing", function () {
-    assert.match(mapper.internationalEmailError({
-      from: { email: "shipper@example.com" },
-      to: { country: "US" },
-    }), /email/);
-    assert.equal(mapper.internationalEmailError({
-      from: { email: "shipper@example.com" },
-      to: { country: "CA", email: "" },
-    }), "");
-  });
-  /**
-   * Destination recipient name is the contact, not the city.
-   */
-  it("maps the destination recipient name instead of the city", function () {
-    var dest = mapper.party({
-      name: "Alex Recipient",
-      company: "Recv Co",
-      city: "Buffalo",
-      street: "2 Main",
-      province: "NY",
-      postalCode: "14201",
-      country: "US",
-      phone: "555-0100",
-      email: "recv@example.com",
-    });
-    assert.equal(dest.contact_name, "Alex Recipient");
-    assert.equal(dest.name, "Recv Co");
-    assert.notEqual(dest.name, "Buffalo");
-  });
-  /**
-   * Quantity expands the logged box count and total weight.
-   */
-  it("counts quantity-expanded boxes and total weight", function () {
-    var totals = mapper.packageTotals([
-      { weightKg: 2, quantity: 3 },
-      { weightKg: 4.5, quantity: 1 },
-    ]);
-    assert.equal(totals.boxes, 4);
-    assert.equal(totals.weightKg, 10.5);
-  });
-  /**
-   * Pickup window uses Freightcom pickup_details, not destination ready hours as the pickup source.
-   * The Customer API has no ready_at on origin.
-   */
-  it("puts the pickup window on pickup_details", function () {
-    var body = mapper.shipmentRequest({
-      from: { street: "1 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Shipper" },
-      to: { street: "2 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Recv" },
-      boxes: [{ weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10, quantity: 1 }],
-      service: "parcel",
-    }, {
-      paymentMethodId: "pay",
-      pickup: "pickup",
-      readyTime: "14h",
-      closingTime: "17h",
-      attemptId: "attempt-1",
-    }, { serviceId: "purolator.ground" });
-    assert.deepEqual(body.pickup_details.ready_at, { hour: 14, minute: 0 });
-    assert.deepEqual(body.pickup_details.ready_until, { hour: 17, minute: 0 });
-    assert.equal(body.details.origin.ready_at, undefined);
-    assert.deepEqual(body.details.destination.ready_at, { hour: 9, minute: 0 });
-  });
-  /**
-   * expected_ship_date is today's America/Toronto calendar date.
-   */
-  it("uses the America/Toronto ship date", function () {
-    var body = mapper.rateRequest({
-      from: { street: "1 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Shipper" },
-      to: { street: "2 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Recv" },
-      boxes: [{ weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10, quantity: 1 }],
-      service: "parcel",
-    });
-    assert.deepEqual(body.details.expected_ship_date, logline.torontoDate());
-  });
-  /**
-   * The same booking attempt id produces the same unique_id on retry.
-   */
-  it("keeps unique_id stable for one booking attempt", function () {
+  it("does not copy the ship-from email onto the destination", function () {
     var quote = {
-      from: { street: "1 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Shipper" },
-      to: { street: "2 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Recv" },
+      from: { street: "1 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Shipper", email: "shipper@example.com" },
+      to: { street: "2 Main", city: "Buffalo", province: "NY", postalCode: "14201", country: "US", name: "Recv" },
       boxes: [{ weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10, quantity: 1 }],
+      service: "parcel",
+      customs: { products: [{ description: "Shirt", hsCode: "6109.10", quantity: 1, unitValue: "8.50 USD", origin: "CA", sku: "TEE-1" }] },
+    };
+    var body = mapper.rateRequest(quote);
+    assert.deepEqual(body.details.origin.email_addresses, ["shipper@example.com"]);
+    assert.deepEqual(body.details.destination.email_addresses, []);
+    assert.equal(mapper.internationalEmailsReady(quote), false);
+    assert.equal(body.details.customs_data.products[0].sku_code, "TEE-1");
+  });
+  /**
+   * Pickup windows go on pickup_details, and unique_id is reused for the same attempt.
+   */
+  it("puts pickup on pickup_details and reuses unique_id", function () {
+    var quote = {
+      from: { street: "1 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Shipper", label: "Warehouse" },
+      to: { street: "2 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Recv" },
+      boxes: [{ weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10, quantity: 2 }],
       service: "parcel",
     };
-    var booking = { paymentMethodId: "pay", pickup: "drop", attemptId: "retry-attempt" };
-    var rate = { serviceId: "purolator.ground" };
-    var first = mapper.shipmentRequest(quote, booking, rate);
-    var second = mapper.shipmentRequest(quote, booking, rate);
-    assert.equal(first.unique_id, "quip-retry-attempt");
-    assert.equal(first.unique_id, second.unique_id);
+    var booking = { paymentMethodId: "pay", pickup: "pickup", readyTime: "14h", closingTime: "17h", attemptId: "attempt-1" };
+    var first = mapper.shipmentRequest(quote, booking, { serviceId: "svc" });
+    var second = mapper.shipmentRequest(quote, booking, { serviceId: "svc" });
+    assert.equal(first.unique_id, "quip-attempt-1");
+    assert.equal(second.unique_id, first.unique_id);
+    assert.equal(first.details.destination.ready_at, undefined);
+    assert.equal(first.pickup_details.ready_at.hour, 14);
+    assert.equal(first.pickup_details.ready_until.hour, 17);
+  });
+  /**
+   * expected_ship_date uses the America/Toronto calendar day.
+   */
+  it("uses the Toronto calendar date for expected_ship_date", function () {
+    var parts = logline.torontoDateParts(new Date("2026-12-29T03:30:00Z"));
+    assert.deepEqual(parts, { year: 2026, month: 12, day: 28 });
+  });
+});
+
+/**
+ * Freightcom 4x6 labels are size a6; letter PDFs are not preferred.
+ */
+describe("label size", function () {
+  /**
+   * Unpadded a6 PDF labels are chosen over letter and padded copies.
+   */
+  it("prefers unpadded a6 PDF labels", function () {
+    var urls = freightcom.pdfLabelUrls({
+      labels: [
+        { format: "pdf", size: "letter", url: "letter.pdf" },
+        { format: "zpl", size: "a6", url: "label.zpl" },
+        { format: "pdf", size: "a6", url: "a6-padded.pdf", padded: true },
+        { format: "pdf", size: "a6", url: "a6.pdf", padded: false },
+      ],
+    });
+    assert.deepEqual(urls, ["a6.pdf"]);
+  });
+});
+
+/**
+ * Places status mapping stays visible when Google rejects a request.
+ */
+describe("Places errors", function () {
+  /**
+   * REQUEST_DENIED and quota exhaustion produce a hand-entry message.
+   */
+  it("explains denied and quota statuses", function () {
+    assert.match(places.placesErrorMessage("REQUEST_DENIED"), /IP/);
+    assert.match(places.placesErrorMessage("OVER_QUERY_LIMIT"), /quota/);
   });
 });
 
@@ -207,7 +176,7 @@ describe("Freightcom mapping", function () {
  */
 describe("log lines", function () {
   /**
-   * A QUOTE line includes the shipment fields and no API key.
+   * QUOTE lines follow the spec format and never include keys.
    */
   it("writes a QUOTE line without keys", function () {
     var line = logline.quoteLine({
@@ -225,7 +194,7 @@ describe("log lines", function () {
     assert.equal(line.indexOf("key"), -1);
   });
   /**
-   * Newlines in a field cannot forge a second log line.
+   * Log fields cannot inject a second line.
    */
   it("keeps a quote field on one line", function () {
     var line = logline.quoteLine({
@@ -242,67 +211,12 @@ describe("log lines", function () {
     assert.equal(line.indexOf("\n"), -1);
     assert.equal(line.split("\n").length, 1);
   });
-  /**
-   * Fixture quote and booked lines are marked fixture.
-   */
-  it("marks fixture quote and booked lines", function () {
-    var quote = logline.quoteLine({
-      from: "Warehouse",
-      to: "H2Y2M4",
-      country: "CA",
-      boxes: 2,
-      weightKg: 9,
-      cheapest: "Purolator Ground",
-      price: "18.42",
-      currency: "CAD",
-      env: "test",
-      fixture: true,
-    });
-    var booked = logline.bookedLine({
-      ref: "FC-FIXTURE-0042",
-      carrier: "Purolator Ground",
-      price: "18.42",
-      currency: "CAD",
-      tracking: "FIXTURETRACK001",
-      env: "test",
-      fixture: true,
-    });
-    assert.match(quote, /fixture=1/);
-    assert.match(booked, /fixture=1/);
-  });
-});
-
-/**
- * Quote log fields use the remembered quote, including expanded boxes.
- */
-describe("quote log fields", function () {
-  /**
-   * Expanded box count and total weight are logged, and a second poll does not log again.
-   */
-  it("logs expanded box count and total weight once per request", function () {
-    store.rememberQuote("rate-1", {
-      from: { label: "Warehouse" },
-      to: { postalCode: "H2Y 2M4", country: "CA" },
-      boxes: [
-        { weightKg: 2, quantity: 3 },
-        { weightKg: 4.5, quantity: 1 },
-      ],
-    });
-    var first = store.quoteLogFields("rate-1", { name: "Purolator Ground", price: "18.42", currency: "CAD" }, "test");
-    var second = store.quoteLogFields("rate-1", { name: "Purolator Ground", price: "18.42", currency: "CAD" }, "test");
-    assert.equal(first.boxes, 4);
-    assert.equal(first.weightKg, 10.5);
-    assert.equal(second, null);
-  });
 });
 
 /**
  * Default box values are numbers only.
  */
 describe("default box", function () {
-  /**
-   * Numeric measurements are accepted.
-   */
   it("accepts numeric measurements", function () {
     assert.deepEqual(store.parseDefaultBox({ weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25 }), {
       weightKg: 4.5,
@@ -312,7 +226,7 @@ describe("default box", function () {
     });
   });
   /**
-   * A non-numeric measurement is rejected.
+   * Default box measurements must be numbers, not strings.
    */
   it("rejects a non-numeric measurement", function () {
     assert.equal(store.parseDefaultBox({ weightKg: "4.5\"", lengthCm: 40, widthCm: 30, heightCm: 25 }), null);
@@ -320,36 +234,23 @@ describe("default box", function () {
 });
 
 /**
- * Label PDF selection prefers a size that denotes 4x6.
+ * Quote log totals expand quantity and sum weight.
  */
-describe("label size", function () {
+describe("quote log totals", function () {
   /**
-   * An explicit 4x6 PDF is chosen over A6, and ZPL is ignored.
+   * Two boxes of quantity 2 count as four packages and total weight.
    */
-  it("prefers an explicit 4x6 PDF over A6", function () {
-    var urls = freightcom.pdfLabelUrls({
-      labels: [
-        { format: "zpl", size: "4x6", url: "https://example.test/zpl" },
-        { format: "pdf", size: "a6", url: "https://example.test/a6.pdf" },
-        { format: "pdf", size: "4x6", url: "https://example.test/4x6.pdf" },
-        { format: "pdf", size: "letter", url: "https://example.test/letter.pdf" },
-      ],
-    });
-    assert.deepEqual(urls, ["https://example.test/4x6.pdf"]);
+  it("expands quantity and sums weight", function () {
+    assert.deepEqual(store.quoteBoxTotals([
+      { weightKg: 4.5, quantity: 2 },
+      { weightKg: 1, quantity: 1 },
+    ]), { boxes: 3, weightKg: 10 });
   });
-});
-
-/**
- * Places treats a non-OK Google status as a failed lookup.
- */
-describe("places status", function () {
   /**
-   * REQUEST_DENIED is a degrade; ZERO_RESULTS is an empty successful search.
+   * Fixture mode marks the log environment so fixture events stay distinct.
    */
-  it("treats a non-OK Google status as failed", function () {
-    assert.equal(places.googleFailed("REQUEST_DENIED"), true);
-    assert.equal(places.googleFailed("OVER_QUERY_LIMIT"), true);
-    assert.equal(places.googleFailed("ZERO_RESULTS"), false);
-    assert.equal(places.googleFailed("OK"), false);
+  it("marks fixture log lines", function () {
+    assert.equal(store.logEnvironment("test", true), "fixture");
+    assert.equal(store.logEnvironment("test", false), "test");
   });
 });

@@ -28,38 +28,28 @@ function pad(value) {
 }
 
 /**
- * Shifts a UTC instant into America/Toronto wall time using the DST offset.
- */
-function torontoLocal(date) {
-  var d = date || new Date();
-  var dst = torontoIsDst(d);
-  var offsetHours = dst ? -4 : -5;
-  return {
-    local: new Date(d.getTime() + offsetHours * 3600 * 1000),
-    dst: dst,
-  };
-}
-
-/**
  * Formats a timestamp in America/Toronto with a numeric offset for the txt log.
  */
 function torontoStamp(date) {
-  var shifted = torontoLocal(date);
-  var local = shifted.local;
+  var d = date || new Date();
+  var dst = torontoIsDst(d);
+  var offsetHours = dst ? -4 : -5;
+  var local = new Date(d.getTime() + offsetHours * 3600 * 1000);
   return local.getUTCFullYear() + "-" + pad(local.getUTCMonth() + 1) + "-" + pad(local.getUTCDate()) +
     "T" + pad(local.getUTCHours()) + ":" + pad(local.getUTCMinutes()) + ":" + pad(local.getUTCSeconds()) +
-    (shifted.dst ? "-04:00" : "-05:00");
+    (dst ? "-04:00" : "-05:00");
 }
 
 /**
- * Returns today's calendar date in America/Toronto for Freightcom expected_ship_date.
+ * Returns the America/Toronto calendar date for Freightcom expected_ship_date.
+ * The container clock is UTC, so an evening Toronto quote must not roll to tomorrow.
  */
-function torontoDate(date) {
-  var local = torontoLocal(date).local;
+function torontoDateParts(date) {
+  var stamp = torontoStamp(date || new Date());
   return {
-    year: local.getUTCFullYear(),
-    month: local.getUTCMonth() + 1,
-    day: local.getUTCDate(),
+    year: parseInt(stamp.slice(0, 4), 10),
+    month: parseInt(stamp.slice(5, 7), 10),
+    day: parseInt(stamp.slice(8, 10), 10),
   };
 }
 
@@ -72,7 +62,6 @@ function logField(value, max) {
 
 /**
  * Builds one append-only QUOTE log line. Never includes API keys.
- * Fixture quotes are marked so they are not read as live Freightcom history.
  */
 function quoteLine(fields) {
   return torontoStamp() +
@@ -84,13 +73,11 @@ function quoteLine(fields) {
     " cheapest=\"" + logField(fields.cheapest) + "\"" +
     " price=" + logField(fields.price, 16) +
     " currency=" + logField(fields.currency, 8) +
-    " env=" + logField(fields.env, 16) +
-    (fields.fixture ? " fixture=1" : "");
+    " env=" + logField(fields.env, 16);
 }
 
 /**
  * Builds one append-only BOOKED log line. Never includes API keys.
- * Fixture bookings are marked so they are not read as live Freightcom history.
  */
 function bookedLine(fields) {
   return torontoStamp() +
@@ -99,13 +86,12 @@ function bookedLine(fields) {
     " price=" + logField(fields.price, 16) +
     " currency=" + logField(fields.currency, 8) +
     " tracking=" + logField(fields.tracking) +
-    " env=" + logField(fields.env, 16) +
-    (fields.fixture ? " fixture=1" : "");
+    " env=" + logField(fields.env, 16);
 }
 
 module.exports = {
   torontoStamp: torontoStamp,
-  torontoDate: torontoDate,
+  torontoDateParts: torontoDateParts,
   logField: logField,
   quoteLine: quoteLine,
   bookedLine: bookedLine,

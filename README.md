@@ -19,15 +19,15 @@ docker build -t quip .
 docker run --rm -p 8090:8090 -v quip-data:/pb_data -e QUIP_FREIGHTCOM_FIXTURES=1 quip
 ```
 
-Open `http://127.0.0.1:8090`. Sign in, then enter any six digits on the dummy two-factor screen.
+The container stores PocketBase data in `/pb_data` (`--dir=/pb_data`). Mount the volume at that exact path. A volume mounted elsewhere loses data on redeploy. This build does not deploy to Railway; if it is hosted there later, attach the volume to `/pb_data` and confirm a saved address survives the first redeploy.
 
-If a Railway volume is used later, mount it at `/pb_data`, matching `--dir=/pb_data`.
+Open `http://127.0.0.1:8090`. Sign in, then enter any six digits on the dummy two-factor screen.
 
 ## Settings
 
-Freightcom and Google Places keys are entered in Settings, stored in PocketBase, and read only on the server. After entry they are shown masked. With no Freightcom key, rates and booking stay disabled and point to Settings. With no Places key, destination entry is plain text.
+Freightcom and Google Places keys are entered in Settings, stored in PocketBase, and read only on the server. After entry they are shown masked. With no Freightcom key, rates and booking stay disabled and point to Settings. With no Places key, destination and ship-from entry are plain text.
 
-Restrict the Places key by API and by IP. This proxy is server-side, so an HTTP referrer restriction will not work. Set a quota cap in Google Cloud.
+Restrict the Google Places key by server IP address and Places APIs. Do not use an HTTP referrer restriction: Quip proxies Places on the server, so a referrer-restricted key fails. Set a quota cap in Google Cloud. The free monthly allowance is 10,000 Autocomplete requests and 10,000 Place Details Essentials requests.
 
 ## Tests
 
@@ -35,15 +35,13 @@ Restrict the Places key by API and by IP. This proxy is server-side, so an HTTP 
 npm test
 ```
 
-`npm test` runs unit tests and does not need PocketBase.
-
-Integration tests stay opt-in:
+`npm test` runs unit tests only. Integration tests need a running PocketBase:
 
 ```bash
-npm run test:integration
+QUIP_TEST_EMAIL=... QUIP_TEST_PASSWORD=... npm run test:integration
 ```
 
-They expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`) with fixtures enabled. Set `QUIP_TEST_EMAIL` and `QUIP_TEST_PASSWORD` to the test login. The tests skip when those are unset.
+Integration tests expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`) with fixtures enabled. They skip when `QUIP_TEST_EMAIL` or `QUIP_TEST_PASSWORD` is unset.
 
 ## Material 3
 

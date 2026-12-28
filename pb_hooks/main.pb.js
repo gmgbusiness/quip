@@ -6,6 +6,7 @@
 onRecordAuthRequest((e) => {
   if (e.authMethod === "password" && e.record) {
     e.record.set("twoFactorVerified", false);
+    e.record.set("twoFactorToken", "");
     e.app.save(e.record);
   }
   e.next();
@@ -25,7 +26,8 @@ routerUse((e) => {
   var isAuth = path.indexOf("/auth-") !== -1 || path.indexOf("/auth/") !== -1;
   if (isCollection && !isAuth && e.auth && e.auth.collection().name === "users") {
     var twofa = require(__hooks + "/lib/twofa.js");
-    if (!twofa.isTwoFactorVerified(e.auth)) {
+    var record = e.app.findRecordById("users", e.auth.id);
+    if (!twofa.isTwoFactorVerified(record, twofa.requestToken(e))) {
       throw new ForbiddenError("Two-factor verification required");
     }
   }
@@ -39,10 +41,11 @@ routerAdd("GET", "/api/quip/session", (e) => {
   if (!e.auth) {
     return e.json(200, { authenticated: false, twoFactorVerified: false });
   }
+  var twofa = require(__hooks + "/lib/twofa.js");
   var record = e.app.findRecordById("users", e.auth.id);
   return e.json(200, {
     authenticated: true,
-    twoFactorVerified: !!record.get("twoFactorVerified"),
+    twoFactorVerified: twofa.isTwoFactorVerified(record, twofa.requestToken(e)),
     email: record.get("email"),
   });
 });
@@ -62,6 +65,7 @@ routerAdd("POST", "/api/quip/2fa/verify", (e) => {
   }
   var record = e.app.findRecordById("users", e.auth.id);
   record.set("twoFactorVerified", true);
+  record.set("twoFactorToken", twofa.requestToken(e));
   e.app.save(record);
   return e.json(200, { ok: true, twoFactorVerified: true });
 }, $apis.requireAuth("users"));
@@ -73,6 +77,7 @@ routerAdd("POST", "/api/quip/logout", (e) => {
   if (e.auth) {
     var record = e.app.findRecordById("users", e.auth.id);
     record.set("twoFactorVerified", false);
+    record.set("twoFactorToken", "");
     e.app.save(record);
   }
   return e.json(200, { ok: true });
@@ -170,7 +175,15 @@ routerAdd("POST", "/api/quip/places/autocomplete", (e) => {
   }
   var body = http.readBody(e);
   var result = places.autocomplete(key, body.input || "", body.sessionToken || "");
-  return e.json(200, result);
+  if (result.error) {
+    return e.json(200, {
+      degraded: true,
+      status: result.status,
+      message: result.message,
+      predictions: [],
+    });
+  }
+  return e.json(200, { degraded: false, predictions: result.predictions || [] });
 }, $apis.requireAuth("users"));
 
 /**
@@ -186,7 +199,15 @@ routerAdd("POST", "/api/quip/places/details", (e) => {
     return e.json(200, { degraded: true });
   }
   var body = http.readBody(e);
-  return e.json(200, places.details(key, body.placeId || "", body.sessionToken || ""));
+  var result = places.details(key, body.placeId || "", body.sessionToken || "");
+  if (result.error) {
+    return e.json(200, {
+      degraded: true,
+      status: result.status,
+      message: result.message,
+    });
+  }
+  return e.json(200, result);
 }, $apis.requireAuth("users"));
 
 /**
@@ -202,13 +223,11 @@ routerAdd("POST", "/api/quip/rates", (e) => {
     throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
   }
   var quote = http.readBody(e);
-  var mapper = require(__hooks + "/lib/freightcom-map.js");
-  var emailError = mapper.internationalEmailError(quote);
-  if (emailError) {
-    throw new BadRequestError(emailError);
+  var mapper = freightcom.mapper;
+  if (!mapper.internationalEmailsReady(quote)) {
+    throw new BadRequestError("International shipments need an email on both the ship-from address and the destination.");
   }
   var started = freightcom.startRate(store.environment(e.app), key, quote);
-  quote.fixture = !!started.fixture;
   store.rememberQuote(started.request_id, quote);
   return e.json(202, started);
 }, $apis.requireAuth("users"));
@@ -229,9 +248,12 @@ routerAdd("GET", "/api/quip/rates/{id}", (e) => {
   var done = payload.status && payload.status.done;
   var rates = done ? freightcom.mapper.normalizeRates(payload) : [];
   if (done && rates.length) {
-    var fields = store.quoteLogFields(e.request.pathValue("id"), rates[0], store.environment(e.app));
+    var fields = store.quoteLogFields(
+      e.request.pathValue("id"),
+      rates[0],
+      store.logEnvironment(store.environment(e.app), require(__hooks + "/lib/fixtures.js").fixturesEnabled())
+    );
     if (fields) {
-      fields.fixture = !!payload.fixture || !!fields.fixture;
       store.logQuote(e.app, fields);
     }
   }
@@ -271,25 +293,38 @@ routerAdd("POST", "/api/quip/book", (e) => {
     throw new BadRequestError("Freightcom key is not set. Add it in Settings to book.");
   }
   var body = http.readBody(e);
-  var mapper = require(__hooks + "/lib/freightcom-map.js");
-  var emailError = mapper.internationalEmailError(body.quote);
-  if (emailError) {
-    throw new BadRequestError(emailError);
+  if (!freightcom.mapper.internationalEmailsReady(body.quote || {})) {
+    throw new BadRequestError("International shipments need an email on both the ship-from address and the destination.");
   }
-  if (!body.booking || !body.booking.attemptId) {
-    throw new BadRequestError("Booking attempt id is required");
+  var uniqueId = freightcom.mapper.bookingUniqueId(body.booking || {});
+  var existing = [];
+  try {
+    existing = e.app.findRecordsByFilter("shipments", "uniqueId = {:uniqueId}", "", 1, 0, { uniqueId: uniqueId });
+  } catch (err) {
+    existing = [];
+  }
+  if (existing.length) {
+    var prior = existing[0];
+    return e.json(prior.get("status") === "booked" ? 200 : 202, {
+      id: prior.id,
+      freightcomId: prior.get("freightcomId"),
+      status: prior.get("status"),
+      fixture: !!prior.get("fixture"),
+    });
   }
   var started = freightcom.startShipment(store.environment(e.app), key, body.quote, body.booking, body.rate);
   if (started.error) {
     throw new BadRequestError(started.message || "Booking failed");
   }
+  var fixturesOn = require(__hooks + "/lib/fixtures.js").fixturesEnabled();
   var collection = e.app.findCollectionByNameOrId("shipments");
   var record = new Record(collection);
   record.set("freightcomId", started.id);
   record.set("status", "submitted");
   record.set("carrier", (body.rate && body.rate.name) || "");
-  record.set("environment", started.fixture ? "fixture" : store.environment(e.app));
-  body.fixture = !!started.fixture;
+  record.set("environment", store.environment(e.app));
+  record.set("uniqueId", uniqueId);
+  record.set("fixture", fixturesOn || !!started.fixture);
   record.set("payload", body);
   e.app.save(record);
   return e.json(202, { id: record.id, freightcomId: started.id, status: "submitted", fixture: !!started.fixture });
@@ -339,8 +374,7 @@ routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
     price: rate.price || "",
     currency: rate.currency || "CAD",
     tracking: record.get("tracking"),
-    env: store.environment(e.app),
-    fixture: record.get("environment") === "fixture" || !!bookingPayload.fixture,
+    env: store.logEnvironment(store.environment(e.app), !!record.get("fixture")),
   });
   return e.json(200, http.shipmentPublic(record));
 }, $apis.requireAuth("users"));

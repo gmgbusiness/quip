@@ -41,24 +41,10 @@ function expandPackages(boxes) {
 }
 
 /**
- * Counts quantity-expanded packages and sums their weight in kg.
- */
-function packageTotals(boxes) {
-  var packages = expandPackages(boxes);
-  var weightKg = 0;
-  packages.forEach(function (item) {
-    weightKg += Number(item.measurements.weight.value) || 0;
-  });
-  return { boxes: packages.length, weightKg: weightKg };
-}
-
-/**
  * Builds a Freightcom origin or destination object from a Quip address.
- * Recipient name, company, phone, and email come from the address, never from the city.
  */
 function party(address, extras) {
   extras = extras || {};
-  address = address || {};
   var emails = [];
   if (address.email) {
     emails.push(address.email);
@@ -80,9 +66,6 @@ function party(address, extras) {
     contact_name: address.name || "",
     email_addresses: emails,
   };
-  if (address.locationType === "limited") {
-    body.tailgate_required = true;
-  }
   if (address.phone) {
     body.phone_number = { number: address.phone };
   }
@@ -95,24 +78,18 @@ function party(address, extras) {
   if (extras.deliverToPostOffice) {
     body.deliver_to_post_office = true;
   }
-  // Freightcom Destination requires ready_at/ready_until as receiver hours, not pickup.
-  if (extras.readyAt) {
-    body.ready_at = extras.readyAt;
-  }
-  if (extras.readyUntil) {
-    body.ready_until = extras.readyUntil;
-  }
   return body;
 }
 
 /**
- * Builds customs_data products from the wireframe customs form.
- * CPSC, EU product IDs, and HTS validation fields are omitted on purpose.
+ * Builds customs_data products from the wireframe customs form plus SKU.
+ * CPSC, EU product IDs, HTS validation, steel/aluminum/copper content,
+ * auto-parts certification, and CUSMA file upload are omitted on purpose.
  */
 function customsProducts(products) {
   return (products || []).map(function (product) {
     var value = customs.parseUnitValue(product.unitValue);
-    return {
+    var mapped = {
       product_name: product.description,
       description: product.description,
       hs_code: product.hsCode,
@@ -125,29 +102,27 @@ function customsProducts(products) {
       fda_regulated: product.fdaRegulated ? "yes" : "no",
       cusma_included: !!product.cusmaAttached,
     };
+    if (product.sku) {
+      mapped.sku_code = String(product.sku);
+    }
+    return mapped;
   });
 }
 
 /**
- * Returns an error when an international quote is missing origin or destination email.
- * Freightcom 2.6.1 requires at least one email on both ends. No placeholder is substituted.
+ * Returns true when both ends of an international shipment have an email.
  */
-function internationalEmailError(quote) {
-  quote = quote || {};
-  if (!customs.needsCustoms(quote.to && quote.to.country)) {
-    return "";
+function internationalEmailsReady(quote) {
+  if (!customs.needsCustoms(quote && quote.to && quote.to.country)) {
+    return true;
   }
-  var fromEmail = quote.from && String(quote.from.email || "").trim();
-  var toEmail = quote.to && String(quote.to.email || "").trim();
-  if (!fromEmail || !toEmail) {
-    return "International shipments need an email on both the ship-from address and the destination.";
-  }
-  return "";
+  var fromEmail = quote.from && quote.from.email;
+  var toEmail = quote.to && quote.to.email;
+  return !!(fromEmail && toEmail);
 }
 
 /**
  * Builds a POST /rate body from the Quip quote form.
- * expected_ship_date is today's date in America/Toronto, not the container UTC date.
  */
 function rateRequest(quote) {
   var packages = expandPackages(quote.boxes);
@@ -168,10 +143,8 @@ function rateRequest(quote) {
     destination: party(quote.to, {
       signatureRequired: !!quote.signatureRequired,
       deliverToPostOffice: !!quote.deliverToPostOffice,
-      readyAt: { hour: 9, minute: 0 },
-      readyUntil: { hour: 17, minute: 0 },
     }),
-    expected_ship_date: logline.torontoDate(),
+    expected_ship_date: logline.torontoDateParts(new Date()),
     packaging_type: type,
     packaging_properties: props,
   };
@@ -183,25 +156,25 @@ function rateRequest(quote) {
 }
 
 /**
- * Builds a stable Freightcom unique_id from the browser booking attempt id.
+ * Builds a stable Freightcom unique_id from the client booking attempt.
+ * A retry with the same attempt ID reuses the same unique_id.
  */
-function uniqueIdFromAttempt(attemptId) {
-  var id = String(attemptId || "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 120);
-  if (!id) {
-    throw new Error("Booking attempt id is required");
+function bookingUniqueId(booking) {
+  var attempt = booking && booking.attemptId ? String(booking.attemptId) : "";
+  var cleaned = attempt.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+  if (cleaned) {
+    return "quip-" + cleaned;
   }
-  return "quip-" + id;
+  return "quip-" + Date.now() + "-" + Math.floor(Math.random() * 100000);
 }
 
 /**
  * Builds a POST /shipment body from a selected rate and booking form.
- * unique_id is derived from the client booking attempt id so a retry reuses it.
  */
 function shipmentRequest(quote, booking, rate) {
-  booking = booking || {};
   var rateBody = rateRequest(quote);
   var body = {
-    unique_id: uniqueIdFromAttempt(booking.attemptId),
+    unique_id: bookingUniqueId(booking),
     payment_method_id: booking.paymentMethodId,
     service_id: rate.serviceId,
     details: rateBody.details,
@@ -209,22 +182,31 @@ function shipmentRequest(quote, booking, rate) {
   if (booking.orderReference) {
     body.details.reference_codes = [booking.orderReference];
   }
-  // Freightcom Customer API 2.12.0 does not put ready_at/ready_until on origin.
-  // Courier pickup uses pickup_details; LTL uses dispatch_details. Destination
-  // ready_at/ready_until stay as the required receiver hours.
+  // Pickup window belongs on pickup_details / dispatch_details, not destination.
+  // Freightcom schema: destination.ready_at is receiver hours; pickup is a separate object.
+  // developer.freightcom.com field pages did not render; this mapping follows the
+  // Customer API shipment_request schema used by public Freightcom integrations.
   if (booking.pickup === "pickup") {
     var window = {
-      date: logline.torontoDate(),
+      date: rateBody.details.expected_ship_date,
       ready_at: parseHour(booking.readyTime),
       ready_until: parseHour(booking.closingTime),
     };
-    if (packagingType(quote.service) === "pallet") {
+    if (quote.service === "pallet") {
       body.dispatch_details = window;
     } else {
-      body.pickup_details = window;
+      body.pickup_details = {
+        pre_scheduled_pickup: false,
+        date: window.date,
+        ready_at: window.ready_at,
+        ready_until: window.ready_until,
+        pickup_location: (quote.from && (quote.from.label || quote.from.street)) || "Shipping desk",
+        contact_name: (quote.from && quote.from.name) || "",
+      };
+      if (quote.from && quote.from.phone) {
+        body.pickup_details.contact_phone_number = { number: quote.from.phone };
+      }
     }
-  } else if (packagingType(quote.service) !== "pallet") {
-    body.pickup_details = { pre_scheduled_pickup: true };
   }
   if (booking.insurance && booking.declaredValue) {
     body.details.packaging_properties.insurance = {
@@ -283,13 +265,12 @@ function normalizeRates(payload) {
 module.exports = {
   packagingType: packagingType,
   expandPackages: expandPackages,
-  packageTotals: packageTotals,
   party: party,
   customsProducts: customsProducts,
-  internationalEmailError: internationalEmailError,
+  internationalEmailsReady: internationalEmailsReady,
   rateRequest: rateRequest,
-  uniqueIdFromAttempt: uniqueIdFromAttempt,
   shipmentRequest: shipmentRequest,
+  bookingUniqueId: bookingUniqueId,
   parseHour: parseHour,
   normalizeRates: normalizeRates,
 };

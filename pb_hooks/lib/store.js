@@ -27,7 +27,6 @@ var FALLBACK_BOX = { weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25 };
 var pendingQuotes = {};
 var loggedQuotes = {};
 var logLock = false;
-var mapper = require("./freightcom-map.js");
 
 /**
  * Returns a finite number inside the allowed range, or null.
@@ -86,7 +85,6 @@ function rememberQuote(requestId, quote) {
 
 /**
  * Builds QUOTE log fields from the remembered quote and the cheapest returned rate.
- * Box count and weight are quantity-expanded totals, not the first box row.
  * Returns null when this request was already logged or was never started here.
  */
 function quoteLogFields(requestId, cheapest, env) {
@@ -99,19 +97,42 @@ function quoteLogFields(requestId, cheapest, env) {
   delete pendingQuotes[id];
   var from = quote.from || {};
   var to = quote.to || {};
-  var totals = mapper.packageTotals(quote.boxes);
+  var totals = quoteBoxTotals(quote.boxes);
   return {
     from: from.label || "unknown",
     to: String(to.postalCode || "").replace(/\s+/g, ""),
     country: to.country || "CA",
-    boxes: totals.boxes || 1,
-    weightKg: totals.weightKg || "",
+    boxes: totals.boxes,
+    weightKg: totals.weightKg,
     cheapest: cheapest && cheapest.name,
     price: cheapest && cheapest.price,
     currency: cheapest && cheapest.currency,
     env: env,
-    fixture: !!quote.fixture,
   };
+}
+
+/**
+ * Counts quantity-expanded boxes and sums their weight for the QUOTE log line.
+ */
+function quoteBoxTotals(boxes) {
+  var count = 0;
+  var weight = 0;
+  (boxes || []).forEach(function (box) {
+    var qty = Math.max(1, parseInt(box.quantity, 10) || 1);
+    count += qty;
+    weight += (Number(box.weightKg) || 0) * qty;
+  });
+  return { boxes: count || 1, weightKg: weight || "" };
+}
+
+/**
+ * Marks a log env value when fixture Freightcom responses are active.
+ */
+function logEnvironment(env, fixtures) {
+  if (fixtures) {
+    return "fixture";
+  }
+  return env || "test";
 }
 
 /**
@@ -218,34 +239,20 @@ function saveAddress(app, body, id) {
 }
 
 /**
- * Waits until this process can append the log without overlapping another append.
- */
-function acquireLogLock() {
-  var spins = 0;
-  while (logLock) {
-    spins += 1;
-    if (spins > 200) {
-      throw new Error("Log append is busy");
-    }
-    sleep(10);
-  }
-  logLock = true;
-}
-
-/**
- * Releases the in-process log append lock.
- */
-function releaseLogLock() {
-  logLock = false;
-}
-
-/**
  * Appends one line to log.txt. Keys are never written.
- * A failed read aborts the append so the existing file is not replaced with one line.
- * Appends are serialized so two events cannot drop a line.
+ * A read failure aborts the append so the existing log is not replaced.
+ * Concurrent appends wait on a process lock because PocketBase handlers share one process.
  */
 function appendLog(app, line) {
-  acquireLogLock();
+  var spins = 0;
+  while (logLock && spins < 200) {
+    sleep(10);
+    spins += 1;
+  }
+  if (logLock) {
+    throw new Error("Log is busy");
+  }
+  logLock = true;
   try {
     var record = logRecord(app);
     var previous = readLogText(app, record);
@@ -253,13 +260,13 @@ function appendLog(app, line) {
     record.set("file", $filesystem.fileFromBytes(next, "log.txt"));
     app.save(record);
   } finally {
-    releaseLogLock();
+    logLock = false;
   }
 }
 
 /**
- * Reads the current log file text.
- * Throws when a stored file cannot be read, instead of returning empty text.
+ * Reads the current log file text. Throws when a stored file cannot be read.
+ * PocketBase stores uploads under dataDir/storage, not at baseFilesPath alone.
  */
 function readLogText(app, record) {
   var name = "";
@@ -271,12 +278,28 @@ function readLogText(app, record) {
   if (!name) {
     return "";
   }
-  // PocketBase baseFilesPath is relative to dataDir/storage, not the process cwd.
-  var path = app.dataDir() + "/storage/" + record.baseFilesPath() + "/" + name;
+  var key = record.baseFilesPath() + "/" + name;
+  var fsys = app.newFilesystem();
   try {
-    return toString($os.readFile(path));
+    var reader = fsys.getReader(key);
+    try {
+      return toString(reader);
+    } finally {
+      if (reader && typeof reader.close === "function") {
+        reader.close();
+      }
+    }
   } catch (err) {
-    throw new Error("Could not read the existing log");
+    try {
+      var diskPath = app.dataDir() + "/storage/" + key;
+      return toString($os.readFile(diskPath));
+    } catch (diskErr) {
+      throw new Error("Could not read log.txt");
+    }
+  } finally {
+    if (fsys && typeof fsys.close === "function") {
+      fsys.close();
+    }
   }
 }
 
@@ -299,6 +322,8 @@ module.exports = {
   safeDefaultBox: safeDefaultBox,
   rememberQuote: rememberQuote,
   quoteLogFields: quoteLogFields,
+  quoteBoxTotals: quoteBoxTotals,
+  logEnvironment: logEnvironment,
   settingsRecord: settingsRecord,
   publicSettings: publicSettings,
   freightcomKey: freightcomKey,

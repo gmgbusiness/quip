@@ -165,18 +165,9 @@ function toByteBase64(bytes) {
 }
 
 /**
- * Returns true when a Freightcom label size denotes a 4x6 thermal label.
- * Customer API 2.12.0 enumerates label size as letter or a6; a6 is the 4x6 stock.
- * An explicit 4x6 size, if a carrier returns one, ranks above a6.
- */
-function isFourBySixSize(size) {
-  var value = String(size || "").toLowerCase().replace(/\s+/g, "");
-  return value === "4x6" || value === "4×6" || value === "4x6in";
-}
-
-/**
  * Picks a 4x6 PDF label URL from a Freightcom shipment. ZPL is ignored.
- * Prefers an explicit 4x6 size, then Freightcom a6, then unsized PDF. Letter is last.
+ * Freightcom names the 4x6 thermal size "a6"; letter is the other PDF size.
+ * Prefer unpadded a6, then any a6, then unsized PDF, then remaining PDFs.
  */
 function pdfLabelUrls(shipment) {
   var labels = (shipment && shipment.labels) || [];
@@ -184,16 +175,21 @@ function pdfLabelUrls(shipment) {
     var format = String(label.format || "").toLowerCase();
     return format === "pdf" || format === "";
   });
-  var explicit = pdfs.filter(function (label) {
-    return isFourBySixSize(label.size);
+  /**
+   * Returns true when the Freightcom size value is the 4x6 / A6 label.
+   */
+  function isFourBySix(label) {
+    var size = String(label.size || "").toLowerCase();
+    return size === "a6" || size === "4x6" || size === "4x6in";
+  }
+  var a6Plain = pdfs.filter(function (label) {
+    return isFourBySix(label) && !label.padded;
   });
-  var a6 = pdfs.filter(function (label) {
-    return String(label.size || "").toLowerCase() === "a6";
-  });
+  var a6 = pdfs.filter(isFourBySix);
   var unsized = pdfs.filter(function (label) {
     return !label.size;
   });
-  var chosen = explicit.length ? explicit : (a6.length ? a6 : (unsized.length ? unsized : pdfs));
+  var chosen = a6Plain.length ? a6Plain : (a6.length ? a6 : (unsized.length ? unsized : pdfs));
   return chosen.map(function (label) { return label.url; }).filter(Boolean);
 }
 
@@ -215,7 +211,6 @@ module.exports = {
   pollShipment: pollShipment,
   downloadPdf: downloadPdf,
   pdfLabelUrls: pdfLabelUrls,
-  isFourBySixSize: isFourBySixSize,
   mapper: mapper,
   MAX_POLLS: MAX_POLLS,
 };

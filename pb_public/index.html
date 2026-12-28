@@ -70,14 +70,14 @@
       <md-filled-card class="inline-form" id="from-form" hidden></md-filled-card>
 
       <p class="group-label">Deliver to</p>
-      <!-- Recipient name, company, phone, and email are beyond the ASCII wireframe because Freightcom needs a recipient, and international shipments need an email on both ends. -->
+      <!-- Recipient name, company, phone, and email sit beyond the ASCII wireframe so booking can name a consignee. -->
       <div class="row">
         <md-outlined-text-field class="grow" id="to-name" label="Recipient name"></md-outlined-text-field>
         <md-outlined-text-field class="grow" id="to-company" label="Company"></md-outlined-text-field>
       </div>
       <div class="row">
         <md-outlined-text-field class="grow" id="to-phone" label="Phone"></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="to-email" label="Email" type="email"></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-email" label="Email" supporting-text="Required on both ends for international shipments."></md-outlined-text-field>
       </div>
       <md-outlined-text-field id="to-address" label="Address" autocomplete="off" supporting-text="Autocomplete by Google Places"></md-outlined-text-field>
       <ul class="places-list" id="places-list" hidden></ul>
@@ -91,7 +91,9 @@
         <md-outlined-text-field class="grow" id="to-province" label="Province / state"></md-outlined-text-field>
       </div>
       <!-- Country was added beyond the ASCII wireframe so customs can appear when destination is outside Canada. -->
-      <md-outlined-select id="to-country" label="Country" supporting-text="Added beyond the wireframe so customs can appear when destination is outside Canada."></md-outlined-select>
+      <md-outlined-select id="to-country" label="Country" supporting-text="Added beyond the wireframe so customs can appear when destination is outside Canada.">
+        <md-select-option selected value="CA"><div slot="headline">Canada</div></md-select-option>
+      </md-outlined-select>
       <md-chip-set aria-label="Location type">
         <md-filter-chip label="Commercial" data-loc="commercial" selected></md-filter-chip>
         <md-filter-chip label="Residential" data-loc="residential"></md-filter-chip>
@@ -189,7 +191,7 @@
       <md-filled-card class="pay">
         <div>
           <p>Freightcom account</p>
-          <p class="support" id="pay-method">Loading payment methods…</p>
+          <p class="support" id="pay-method">Payment method on file</p>
           <md-outlined-select id="pay-select" label="Payment method" hidden></md-outlined-select>
         </div>
         <p class="rate-price" id="pay-total"></p>
@@ -197,7 +199,7 @@
       <p class="err" id="book-err" hidden></p>
       <div class="actions">
         <md-text-button id="book-back" type="button">Back</md-text-button>
-        <md-filled-button id="confirm" type="button" disabled>Confirm booking</md-filled-button>
+        <md-filled-button id="confirm" type="button">Confirm booking</md-filled-button>
       </div>
     </section>
 
@@ -241,6 +243,7 @@
         <md-outlined-button id="customs-doc" type="button" hidden>Customs</md-outlined-button>
       </div>
       <p class="support" id="print-note" hidden></p>
+      <p class="support" id="booked-resume" hidden>This booking is still processing. The shipment stays on this page after refresh.</p>
       <p class="err" id="booked-err" hidden></p>
       <md-outlined-button id="new-shipment" type="button">New shipment</md-outlined-button>
     </section>
@@ -251,7 +254,6 @@
       <div class="addr-list" id="addr-list"></div>
       <md-outlined-button id="settings-add" type="button">Add address</md-outlined-button>
       <md-filled-card class="inline-form" id="settings-form" hidden></md-filled-card>
-      <p class="err" id="settings-err" hidden></p>
       <p class="group-label">API keys</p>
       <div class="row">
         <md-outlined-text-field class="grow" id="fc-key-display" label="Freightcom API key" readonly></md-outlined-text-field>
@@ -266,9 +268,11 @@
       </div>
       <md-outlined-text-field id="places-key-display" label="Google Places key" readonly></md-outlined-text-field>
       <md-outlined-text-field id="places-key-entry" type="password" label="Replace Places key" autocomplete="off"></md-outlined-text-field>
+      <p class="support">Restrict the Places key by IP address and Places APIs. A referrer restriction breaks this server-side proxy. Set a quota cap in Google Cloud so a runaway form cannot bill unbounded. Free allowance is 10,000 Autocomplete and 10,000 Place Details Essentials requests per month.</p>
       <div class="row">
         <md-text-button id="clear-places" type="button">Clear Places key</md-text-button>
       </div>
+      <p class="err" id="settings-err" hidden></p>
       <p class="group-label">Default box</p>
       <div class="dims">
         <md-outlined-text-field id="def-weight" label="Weight kg"></md-outlined-text-field>
@@ -284,6 +288,7 @@
     </section>
   </main>
   <div class="print-root" id="print-root" hidden></div>
+  <script src="/js/countries.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

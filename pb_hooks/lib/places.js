@@ -1,15 +1,6 @@
 /**
- * Returns true when Google Places status means the lookup itself failed.
- * ZERO_RESULTS is a successful empty search, not a degrade.
- */
-function googleFailed(status) {
-  var value = String(status || "");
-  return value !== "" && value !== "OK" && value !== "ZERO_RESULTS";
-}
-
-/**
  * Calls Google Places Autocomplete with a session token. Essentials only.
- * A non-OK Google status is returned as a visible degrade, not an empty match list.
+ * A non-OK Google status is returned as an error so the UI can degrade visibly.
  */
 function autocomplete(apiKey, input, sessionToken) {
   var url = "https://maps.googleapis.com/maps/api/place/autocomplete/json" +
@@ -18,16 +9,19 @@ function autocomplete(apiKey, input, sessionToken) {
     "&sessiontoken=" + encodeURIComponent(sessionToken || "");
   var res = $http.send({ url: url, method: "GET", timeout: 20 });
   var json = res.json || {};
-  if (googleFailed(json.status) || res.statusCode >= 400) {
+  var status = String(json.status || "");
+  if (status && status !== "OK" && status !== "ZERO_RESULTS") {
     return {
-      degraded: true,
-      message: "Google Places lookup failed. Enter the address by hand.",
+      error: true,
+      status: status,
+      message: placesErrorMessage(status),
       predictions: [],
     };
   }
   var predictions = json.predictions || [];
   return {
-    degraded: false,
+    error: false,
+    status: status || "OK",
     predictions: predictions.map(function (item) {
       return { placeId: item.place_id, description: item.description };
     }),
@@ -36,7 +30,6 @@ function autocomplete(apiKey, input, sessionToken) {
 
 /**
  * Loads Place Details using Essentials address fields only.
- * A non-OK Google status is returned as a visible degrade.
  */
 function details(apiKey, placeId, sessionToken) {
   var url = "https://maps.googleapis.com/maps/api/place/details/json" +
@@ -46,15 +39,31 @@ function details(apiKey, placeId, sessionToken) {
     "&sessiontoken=" + encodeURIComponent(sessionToken || "");
   var res = $http.send({ url: url, method: "GET", timeout: 20 });
   var json = res.json || {};
-  if (googleFailed(json.status) || res.statusCode >= 400) {
+  var status = String(json.status || "");
+  if (status && status !== "OK") {
     return {
-      degraded: true,
-      message: "Google Places lookup failed. Enter the address by hand.",
+      error: true,
+      status: status,
+      message: placesErrorMessage(status),
     };
   }
   var parsed = parseAddress(json.result || {});
-  parsed.degraded = false;
+  parsed.error = false;
+  parsed.status = status || "OK";
   return parsed;
+}
+
+/**
+ * Turns a Google Places status into a visible degrade message.
+ */
+function placesErrorMessage(status) {
+  if (status === "REQUEST_DENIED") {
+    return "Google Places rejected the key. Check the key and that it is restricted by IP, not HTTP referrer.";
+  }
+  if (status === "OVER_QUERY_LIMIT") {
+    return "Google Places quota is exhausted. Enter the address by hand, and set a quota cap in Google Cloud.";
+  }
+  return "Google Places is unavailable (" + status + "). Enter the address by hand.";
 }
 
 /**
@@ -105,5 +114,5 @@ module.exports = {
   autocomplete: autocomplete,
   details: details,
   parseAddress: parseAddress,
-  googleFailed: googleFailed,
+  placesErrorMessage: placesErrorMessage,
 };
