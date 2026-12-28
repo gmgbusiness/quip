@@ -101,7 +101,11 @@ routerAdd("POST", "/api/quip/settings", (e) => {
     record.set("environment", body.environment);
   }
   if (body.defaultBox) {
-    record.set("defaultBox", body.defaultBox);
+    var box = store.parseDefaultBox(body.defaultBox);
+    if (!box) {
+      throw new BadRequestError("Default box measurements must be numbers.");
+    }
+    record.set("defaultBox", box);
   }
   if (body.defaultAddress) {
     record.set("defaultAddress", body.defaultAddress);
@@ -198,6 +202,7 @@ routerAdd("POST", "/api/quip/rates", (e) => {
   }
   var quote = http.readBody(e);
   var started = freightcom.startRate(store.environment(e.app), key, quote);
+  store.rememberQuote(started.request_id, quote);
   return e.json(202, started);
 }, $apis.requireAuth("users"));
 
@@ -217,19 +222,10 @@ routerAdd("GET", "/api/quip/rates/{id}", (e) => {
   var done = payload.status && payload.status.done;
   var rates = done ? freightcom.mapper.normalizeRates(payload) : [];
   if (done && rates.length) {
-    var cheapest = rates[0];
-    var query = e.request.url.query();
-    store.logQuote(e.app, {
-      from: query.get("from") || "unknown",
-      to: query.get("to") || "",
-      country: query.get("country") || "CA",
-      boxes: query.get("boxes") || "1",
-      weightKg: query.get("weightKg") || "",
-      cheapest: cheapest.name,
-      price: cheapest.price,
-      currency: cheapest.currency,
-      env: store.environment(e.app),
-    });
+    var fields = store.quoteLogFields(e.request.pathValue("id"), rates[0], store.environment(e.app));
+    if (fields) {
+      store.logQuote(e.app, fields);
+    }
   }
   return e.json(200, {
     done: !!done,

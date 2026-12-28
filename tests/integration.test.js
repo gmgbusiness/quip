@@ -2,8 +2,8 @@ const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");
 
 const BASE = process.env.QUIP_TEST_URL || "http://127.0.0.1:8090";
-const EMAIL = process.env.QUIP_TEST_EMAIL || "shipper@quip.local";
-const PASSWORD = process.env.QUIP_TEST_PASSWORD || "quip-test-pass";
+const EMAIL = process.env.QUIP_TEST_EMAIL || "";
+const PASSWORD = process.env.QUIP_TEST_PASSWORD || "";
 
 var token = "";
 
@@ -79,7 +79,7 @@ function pollShipment(id, attempt) {
   });
 }
 
-describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, function () {
+describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || !EMAIL || !PASSWORD }, function () {
   before(function () {
     return fetch(BASE + "/api/health").then(function (res) {
       if (!res.ok) {

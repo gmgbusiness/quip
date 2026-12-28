@@ -31,7 +31,7 @@ Freightcom and Google Places keys are entered in Settings, stored in PocketBase,
 npm test
 ```
 
-Integration tests expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`) with fixtures enabled and the test user `shipper@quip.local` / `quip-test-pass`.
+Integration tests expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`) with fixtures enabled. Set `QUIP_TEST_EMAIL` and `QUIP_TEST_PASSWORD` to the test login. The tests skip when those are unset.
 
 ## Material 3
 

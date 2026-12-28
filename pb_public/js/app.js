@@ -280,12 +280,23 @@ function selectedFromAddress(selectId) {
 function defaultBox() {
   var box = (state.settings && state.settings.defaultBox) || {};
   return {
-    weightKg: box.weightKg || 4.5,
-    lengthCm: box.lengthCm || 40,
-    widthCm: box.widthCm || 30,
-    heightCm: box.heightCm || 25,
+    weightKg: numericBoxValue(box.weightKg, 4.5),
+    lengthCm: numericBoxValue(box.lengthCm, 40),
+    widthCm: numericBoxValue(box.widthCm, 30),
+    heightCm: numericBoxValue(box.heightCm, 25),
     quantity: 1,
   };
+}
+
+/**
+ * Returns a finite measurement, or the fallback when the stored value is not a number.
+ */
+function numericBoxValue(value, fallback) {
+  var number = Number(value);
+  if (!isFinite(number) || number <= 0) {
+    return fallback;
+  }
+  return number;
 }
 
 /**
@@ -298,11 +309,11 @@ function renderBoxes() {
     var wrap = document.createElement("div");
     wrap.className = "dims";
     wrap.innerHTML =
-      '<md-outlined-text-field data-box="' + index + '" data-field="weightKg" label="Weight kg" value="' + box.weightKg + '"></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="lengthCm" label="Length cm" value="' + box.lengthCm + '"></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="widthCm" label="Width cm" value="' + box.widthCm + '"></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="heightCm" label="Height cm" value="' + box.heightCm + '"></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="quantity" label="Quantity" value="' + box.quantity + '"></md-outlined-text-field>';
+      '<md-outlined-text-field data-box="' + index + '" data-field="weightKg" label="Weight kg" value="' + escapeAttr(box.weightKg) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-box="' + index + '" data-field="lengthCm" label="Length cm" value="' + escapeAttr(box.lengthCm) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-box="' + index + '" data-field="widthCm" label="Width cm" value="' + escapeAttr(box.widthCm) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-box="' + index + '" data-field="heightCm" label="Height cm" value="' + escapeAttr(box.heightCm) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-box="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(box.quantity) + '"></md-outlined-text-field>';
     root.appendChild(wrap);
   });
   $all("[data-box]").forEach(function (field) {
@@ -354,7 +365,9 @@ function escapeAttr(value) {
   return String(value == null ? "" : value)
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;");
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 /**

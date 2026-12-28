@@ -5,6 +5,7 @@ const customs = require("../pb_hooks/lib/customs.js");
 const keys = require("../pb_hooks/lib/keys.js");
 const mapper = require("../pb_hooks/lib/freightcom-map.js");
 const logline = require("../pb_hooks/lib/logline.js");
+const store = require("../pb_hooks/lib/store.js");
 
 /**
  * Dummy 2FA accepts any six digits and rejects other strings.
@@ -94,5 +95,37 @@ describe("log lines", function () {
     });
     assert.match(line, /QUOTE from=Warehouse to=H2Y2M4 CA/);
     assert.equal(line.indexOf("key"), -1);
+  });
+  it("keeps a quote field on one line", function () {
+    var line = logline.quoteLine({
+      from: "Warehouse\nBOOKED ref=forged",
+      to: "H2Y2M4",
+      country: "CA",
+      boxes: 1,
+      weightKg: 4.5,
+      cheapest: "Purolator Ground",
+      price: "18.42",
+      currency: "CAD",
+      env: "test",
+    });
+    assert.equal(line.indexOf("\n"), -1);
+    assert.equal(line.split("\n").length, 1);
+  });
+});
+
+/**
+ * Default box values are numbers only.
+ */
+describe("default box", function () {
+  it("accepts numeric measurements", function () {
+    assert.deepEqual(store.parseDefaultBox({ weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25 }), {
+      weightKg: 4.5,
+      lengthCm: 40,
+      widthCm: 30,
+      heightCm: 25,
+    });
+  });
+  it("rejects a non-numeric measurement", function () {
+    assert.equal(store.parseDefaultBox({ weightKg: "4.5\"", lengthCm: 40, widthCm: 30, heightCm: 25 }), null);
   });
 });

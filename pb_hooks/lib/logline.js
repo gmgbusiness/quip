@@ -41,19 +41,26 @@ function torontoStamp(date) {
 }
 
 /**
+ * Keeps a log field on one line and inside a short length.
+ */
+function logField(value, max) {
+  return String(value == null ? "" : value).replace(/[\r\n"]/g, " ").slice(0, max || 80);
+}
+
+/**
  * Builds one append-only QUOTE log line. Never includes API keys.
  */
 function quoteLine(fields) {
   return torontoStamp() +
-    " QUOTE from=" + fields.from +
-    " to=" + fields.to +
-    " " + fields.country +
-    " boxes=" + fields.boxes +
-    " weightKg=" + fields.weightKg +
-    " cheapest=\"" + fields.cheapest + "\"" +
-    " price=" + fields.price +
-    " currency=" + fields.currency +
-    " env=" + fields.env;
+    " QUOTE from=" + logField(fields.from) +
+    " to=" + logField(fields.to, 16) +
+    " " + logField(fields.country, 8) +
+    " boxes=" + logField(fields.boxes, 8) +
+    " weightKg=" + logField(fields.weightKg, 16) +
+    " cheapest=\"" + logField(fields.cheapest) + "\"" +
+    " price=" + logField(fields.price, 16) +
+    " currency=" + logField(fields.currency, 8) +
+    " env=" + logField(fields.env, 16);
 }
 
 /**
@@ -61,16 +68,17 @@ function quoteLine(fields) {
  */
 function bookedLine(fields) {
   return torontoStamp() +
-    " BOOKED ref=" + fields.ref +
-    " carrier=\"" + fields.carrier + "\"" +
-    " price=" + fields.price +
-    " currency=" + fields.currency +
-    " tracking=" + fields.tracking +
-    " env=" + fields.env;
+    " BOOKED ref=" + logField(fields.ref) +
+    " carrier=\"" + logField(fields.carrier) + "\"" +
+    " price=" + logField(fields.price, 16) +
+    " currency=" + logField(fields.currency, 8) +
+    " tracking=" + logField(fields.tracking) +
+    " env=" + logField(fields.env, 16);
 }
 
 module.exports = {
   torontoStamp: torontoStamp,
+  logField: logField,
   quoteLine: quoteLine,
   bookedLine: bookedLine,
   torontoIsDst: torontoIsDst,

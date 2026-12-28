@@ -23,24 +23,103 @@ function logRecord(app) {
   return rows[0];
 }
 
+var FALLBACK_BOX = { weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25 };
+var pendingQuotes = {};
+var loggedQuotes = {};
+
+/**
+ * Returns a finite number inside the allowed range, or null.
+ */
+function boundedNumber(value, min, max) {
+  var number = Number(value);
+  if (!isFinite(number) || number < min || number > max) {
+    return null;
+  }
+  return number;
+}
+
+/**
+ * Accepts a default box only when every measurement is a plain number in range.
+ * Rejects strings and other values that are not measurements.
+ */
+function parseDefaultBox(input) {
+  var box = input || {};
+  if (typeof box === "string") {
+    try { box = JSON.parse(box); } catch (err) { return null; }
+  }
+  if (!box || typeof box !== "object") {
+    return null;
+  }
+  var weightKg = boundedNumber(box.weightKg, 0.01, 10000);
+  var lengthCm = boundedNumber(box.lengthCm, 0.1, 1000);
+  var widthCm = boundedNumber(box.widthCm, 0.1, 1000);
+  var heightCm = boundedNumber(box.heightCm, 0.1, 1000);
+  if (weightKg == null || lengthCm == null || widthCm == null || heightCm == null) {
+    return null;
+  }
+  return { weightKg: weightKg, lengthCm: lengthCm, widthCm: widthCm, heightCm: heightCm };
+}
+
+/**
+ * Returns a stored default box, or the fallback measurements when the stored value is unusable.
+ */
+function safeDefaultBox(input) {
+  return parseDefaultBox(input) || {
+    weightKg: FALLBACK_BOX.weightKg,
+    lengthCm: FALLBACK_BOX.lengthCm,
+    widthCm: FALLBACK_BOX.widthCm,
+    heightCm: FALLBACK_BOX.heightCm,
+  };
+}
+
+/**
+ * Remembers the quote that started a rate request so the log is not taken from the poll URL.
+ */
+function rememberQuote(requestId, quote) {
+  if (!requestId) {
+    return;
+  }
+  pendingQuotes[String(requestId)] = quote || {};
+}
+
+/**
+ * Builds QUOTE log fields from the remembered quote and the cheapest returned rate.
+ * Returns null when this request was already logged or was never started here.
+ */
+function quoteLogFields(requestId, cheapest, env) {
+  var id = String(requestId || "");
+  if (!id || loggedQuotes[id] || !pendingQuotes[id]) {
+    return null;
+  }
+  loggedQuotes[id] = true;
+  var quote = pendingQuotes[id];
+  delete pendingQuotes[id];
+  var from = quote.from || {};
+  var to = quote.to || {};
+  var boxes = quote.boxes || [];
+  var first = boxes[0] || {};
+  return {
+    from: from.label || "unknown",
+    to: String(to.postalCode || "").replace(/\s+/g, ""),
+    country: to.country || "CA",
+    boxes: boxes.length || 1,
+    weightKg: first.weightKg || "",
+    cheapest: cheapest && cheapest.name,
+    price: cheapest && cheapest.price,
+    currency: cheapest && cheapest.currency,
+    env: env,
+  };
+}
+
 /**
  * Returns public settings with masked keys. Secrets never leave this helper in full.
  */
 function publicSettings(app) {
   var record = settingsRecord(app);
-  var box = record.get("defaultBox") || {};
-  if (typeof box === "string") {
-    try { box = JSON.parse(box); } catch (err) { box = {}; }
-  }
   return {
     environment: record.get("environment") || "test",
     defaultAddress: record.get("defaultAddress") || "",
-    defaultBox: {
-      weightKg: box.weightKg || 4.5,
-      lengthCm: box.lengthCm || 40,
-      widthCm: box.widthCm || 30,
-      heightCm: box.heightCm || 25,
-    },
+    defaultBox: safeDefaultBox(record.get("defaultBox")),
     freightcomApiKey: keys.maskKey(keys.readSecret(record, "freightcomApiKey")),
     googlePlacesKey: keys.maskKey(keys.readSecret(record, "googlePlacesKey")),
     freightcomReady: !!keys.readSecret(record, "freightcomApiKey"),
@@ -186,6 +265,10 @@ function logBooked(app, fields) {
 }
 
 module.exports = {
+  parseDefaultBox: parseDefaultBox,
+  safeDefaultBox: safeDefaultBox,
+  rememberQuote: rememberQuote,
+  quoteLogFields: quoteLogFields,
   settingsRecord: settingsRecord,
   publicSettings: publicSettings,
   freightcomKey: freightcomKey,
