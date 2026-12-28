@@ -21,9 +21,13 @@ docker run --rm -p 8090:8090 -v quip-data:/pb_data -e QUIP_FREIGHTCOM_FIXTURES=1
 
 Open `http://127.0.0.1:8090`. Sign in, then enter any six digits on the dummy two-factor screen.
 
+If a Railway volume is used later, mount it at `/pb_data`, matching `--dir=/pb_data`.
+
 ## Settings
 
 Freightcom and Google Places keys are entered in Settings, stored in PocketBase, and read only on the server. After entry they are shown masked. With no Freightcom key, rates and booking stay disabled and point to Settings. With no Places key, destination entry is plain text.
+
+Restrict the Places key by API and by IP. This proxy is server-side, so an HTTP referrer restriction will not work. Set a quota cap in Google Cloud.
 
 ## Tests
 
@@ -31,7 +35,15 @@ Freightcom and Google Places keys are entered in Settings, stored in PocketBase,
 npm test
 ```
 
-Integration tests expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`) with fixtures enabled. Set `QUIP_TEST_EMAIL` and `QUIP_TEST_PASSWORD` to the test login. The tests skip when those are unset.
+`npm test` runs unit tests and does not need PocketBase.
+
+Integration tests stay opt-in:
+
+```bash
+npm run test:integration
+```
+
+They expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`) with fixtures enabled. Set `QUIP_TEST_EMAIL` and `QUIP_TEST_PASSWORD` to the test login. The tests skip when those are unset.
 
 ## Material 3
 

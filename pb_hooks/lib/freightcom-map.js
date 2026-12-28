@@ -1,4 +1,5 @@
 var customs = require("./customs.js");
+var logline = require("./logline.js");
 
 /**
  * Maps Quip service chips to Freightcom packaging_type values.
@@ -40,10 +41,24 @@ function expandPackages(boxes) {
 }
 
 /**
+ * Counts quantity-expanded packages and sums their weight in kg.
+ */
+function packageTotals(boxes) {
+  var packages = expandPackages(boxes);
+  var weightKg = 0;
+  packages.forEach(function (item) {
+    weightKg += Number(item.measurements.weight.value) || 0;
+  });
+  return { boxes: packages.length, weightKg: weightKg };
+}
+
+/**
  * Builds a Freightcom origin or destination object from a Quip address.
+ * Recipient name, company, phone, and email come from the address, never from the city.
  */
 function party(address, extras) {
   extras = extras || {};
+  address = address || {};
   var emails = [];
   if (address.email) {
     emails.push(address.email);
@@ -65,6 +80,9 @@ function party(address, extras) {
     contact_name: address.name || "",
     email_addresses: emails,
   };
+  if (address.locationType === "limited") {
+    body.tailgate_required = true;
+  }
   if (address.phone) {
     body.phone_number = { number: address.phone };
   }
@@ -76,6 +94,13 @@ function party(address, extras) {
   // Deliver to post office switch is sent; office picker is out of this build.
   if (extras.deliverToPostOffice) {
     body.deliver_to_post_office = true;
+  }
+  // Freightcom Destination requires ready_at/ready_until as receiver hours, not pickup.
+  if (extras.readyAt) {
+    body.ready_at = extras.readyAt;
+  }
+  if (extras.readyUntil) {
+    body.ready_until = extras.readyUntil;
   }
   return body;
 }
@@ -104,7 +129,25 @@ function customsProducts(products) {
 }
 
 /**
+ * Returns an error when an international quote is missing origin or destination email.
+ * Freightcom 2.6.1 requires at least one email on both ends. No placeholder is substituted.
+ */
+function internationalEmailError(quote) {
+  quote = quote || {};
+  if (!customs.needsCustoms(quote.to && quote.to.country)) {
+    return "";
+  }
+  var fromEmail = quote.from && String(quote.from.email || "").trim();
+  var toEmail = quote.to && String(quote.to.email || "").trim();
+  if (!fromEmail || !toEmail) {
+    return "International shipments need an email on both the ship-from address and the destination.";
+  }
+  return "";
+}
+
+/**
  * Builds a POST /rate body from the Quip quote form.
+ * expected_ship_date is today's date in America/Toronto, not the container UTC date.
  */
 function rateRequest(quote) {
   var packages = expandPackages(quote.boxes);
@@ -120,47 +163,45 @@ function rateRequest(quote) {
   } else {
     props.packages = packages;
   }
-  var today = new Date();
   var details = {
     origin: party(quote.from),
     destination: party(quote.to, {
       signatureRequired: !!quote.signatureRequired,
       deliverToPostOffice: !!quote.deliverToPostOffice,
+      readyAt: { hour: 9, minute: 0 },
+      readyUntil: { hour: 17, minute: 0 },
     }),
-    expected_ship_date: {
-      year: today.getFullYear(),
-      month: today.getMonth() + 1,
-      day: today.getDate(),
-    },
+    expected_ship_date: logline.torontoDate(),
     packaging_type: type,
     packaging_properties: props,
   };
   if (customs.needsCustoms(quote.to && quote.to.country) && quote.customs) {
     details.customs_data = { products: customsProducts(quote.customs.products) };
     details.shipment_classification = quote.customs.classification || "B2B";
-    if ((!details.origin.email_addresses || !details.origin.email_addresses.length) && quote.from.email) {
-      details.origin.email_addresses = [quote.from.email];
-    }
-    // International Freightcom calls need emails; the customs wireframe has no email fields.
-    // Fall back to the ship-from address email, then a placeholder that is disclosed in the PR.
-    if (!details.origin.email_addresses.length) {
-      details.origin.email_addresses = ["shipping@quip.local"];
-    }
-    if (!details.destination.email_addresses.length) {
-      details.destination.email_addresses = details.origin.email_addresses.slice();
-    }
   }
   return { details: details };
 }
 
 /**
+ * Builds a stable Freightcom unique_id from the browser booking attempt id.
+ */
+function uniqueIdFromAttempt(attemptId) {
+  var id = String(attemptId || "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 120);
+  if (!id) {
+    throw new Error("Booking attempt id is required");
+  }
+  return "quip-" + id;
+}
+
+/**
  * Builds a POST /shipment body from a selected rate and booking form.
+ * unique_id is derived from the client booking attempt id so a retry reuses it.
  */
 function shipmentRequest(quote, booking, rate) {
+  booking = booking || {};
   var rateBody = rateRequest(quote);
-  var unique = "quip-" + Date.now() + "-" + Math.floor(Math.random() * 100000);
   var body = {
-    unique_id: unique,
+    unique_id: uniqueIdFromAttempt(booking.attemptId),
     payment_method_id: booking.paymentMethodId,
     service_id: rate.serviceId,
     details: rateBody.details,
@@ -168,9 +209,22 @@ function shipmentRequest(quote, booking, rate) {
   if (booking.orderReference) {
     body.details.reference_codes = [booking.orderReference];
   }
+  // Freightcom Customer API 2.12.0 does not put ready_at/ready_until on origin.
+  // Courier pickup uses pickup_details; LTL uses dispatch_details. Destination
+  // ready_at/ready_until stay as the required receiver hours.
   if (booking.pickup === "pickup") {
-    body.details.destination.ready_at = parseHour(booking.readyTime);
-    body.details.destination.ready_until = parseHour(booking.closingTime);
+    var window = {
+      date: logline.torontoDate(),
+      ready_at: parseHour(booking.readyTime),
+      ready_until: parseHour(booking.closingTime),
+    };
+    if (packagingType(quote.service) === "pallet") {
+      body.dispatch_details = window;
+    } else {
+      body.pickup_details = window;
+    }
+  } else if (packagingType(quote.service) !== "pallet") {
+    body.pickup_details = { pre_scheduled_pickup: true };
   }
   if (booking.insurance && booking.declaredValue) {
     body.details.packaging_properties.insurance = {
@@ -229,9 +283,12 @@ function normalizeRates(payload) {
 module.exports = {
   packagingType: packagingType,
   expandPackages: expandPackages,
+  packageTotals: packageTotals,
   party: party,
   customsProducts: customsProducts,
+  internationalEmailError: internationalEmailError,
   rateRequest: rateRequest,
+  uniqueIdFromAttempt: uniqueIdFromAttempt,
   shipmentRequest: shipmentRequest,
   parseHour: parseHour,
   normalizeRates: normalizeRates,

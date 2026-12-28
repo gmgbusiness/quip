@@ -165,7 +165,18 @@ function toByteBase64(bytes) {
 }
 
 /**
+ * Returns true when a Freightcom label size denotes a 4x6 thermal label.
+ * Customer API 2.12.0 enumerates label size as letter or a6; a6 is the 4x6 stock.
+ * An explicit 4x6 size, if a carrier returns one, ranks above a6.
+ */
+function isFourBySixSize(size) {
+  var value = String(size || "").toLowerCase().replace(/\s+/g, "");
+  return value === "4x6" || value === "4×6" || value === "4x6in";
+}
+
+/**
  * Picks a 4x6 PDF label URL from a Freightcom shipment. ZPL is ignored.
+ * Prefers an explicit 4x6 size, then Freightcom a6, then unsized PDF. Letter is last.
  */
 function pdfLabelUrls(shipment) {
   var labels = (shipment && shipment.labels) || [];
@@ -173,10 +184,16 @@ function pdfLabelUrls(shipment) {
     var format = String(label.format || "").toLowerCase();
     return format === "pdf" || format === "";
   });
-  var a6 = pdfs.filter(function (label) {
-    return String(label.size || "").toLowerCase() === "a6" || !label.size;
+  var explicit = pdfs.filter(function (label) {
+    return isFourBySixSize(label.size);
   });
-  var chosen = a6.length ? a6 : pdfs;
+  var a6 = pdfs.filter(function (label) {
+    return String(label.size || "").toLowerCase() === "a6";
+  });
+  var unsized = pdfs.filter(function (label) {
+    return !label.size;
+  });
+  var chosen = explicit.length ? explicit : (a6.length ? a6 : (unsized.length ? unsized : pdfs));
   return chosen.map(function (label) { return label.url; }).filter(Boolean);
 }
 
@@ -198,6 +215,7 @@ module.exports = {
   pollShipment: pollShipment,
   downloadPdf: downloadPdf,
   pdfLabelUrls: pdfLabelUrls,
+  isFourBySixSize: isFourBySixSize,
   mapper: mapper,
   MAX_POLLS: MAX_POLLS,
 };

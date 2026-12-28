@@ -26,6 +26,8 @@ function logRecord(app) {
 var FALLBACK_BOX = { weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25 };
 var pendingQuotes = {};
 var loggedQuotes = {};
+var logLock = false;
+var mapper = require("./freightcom-map.js");
 
 /**
  * Returns a finite number inside the allowed range, or null.
@@ -84,6 +86,7 @@ function rememberQuote(requestId, quote) {
 
 /**
  * Builds QUOTE log fields from the remembered quote and the cheapest returned rate.
+ * Box count and weight are quantity-expanded totals, not the first box row.
  * Returns null when this request was already logged or was never started here.
  */
 function quoteLogFields(requestId, cheapest, env) {
@@ -96,18 +99,18 @@ function quoteLogFields(requestId, cheapest, env) {
   delete pendingQuotes[id];
   var from = quote.from || {};
   var to = quote.to || {};
-  var boxes = quote.boxes || [];
-  var first = boxes[0] || {};
+  var totals = mapper.packageTotals(quote.boxes);
   return {
     from: from.label || "unknown",
     to: String(to.postalCode || "").replace(/\s+/g, ""),
     country: to.country || "CA",
-    boxes: boxes.length || 1,
-    weightKg: first.weightKg || "",
+    boxes: totals.boxes || 1,
+    weightKg: totals.weightKg || "",
     cheapest: cheapest && cheapest.name,
     price: cheapest && cheapest.price,
     currency: cheapest && cheapest.currency,
     env: env,
+    fixture: !!quote.fixture,
   };
 }
 
@@ -215,38 +218,64 @@ function saveAddress(app, body, id) {
 }
 
 /**
+ * Waits until this process can append the log without overlapping another append.
+ */
+function acquireLogLock() {
+  var spins = 0;
+  while (logLock) {
+    spins += 1;
+    if (spins > 200) {
+      throw new Error("Log append is busy");
+    }
+    sleep(10);
+  }
+  logLock = true;
+}
+
+/**
+ * Releases the in-process log append lock.
+ */
+function releaseLogLock() {
+  logLock = false;
+}
+
+/**
  * Appends one line to log.txt. Keys are never written.
+ * A failed read aborts the append so the existing file is not replaced with one line.
+ * Appends are serialized so two events cannot drop a line.
  */
 function appendLog(app, line) {
-  var record = logRecord(app);
-  var existing = "";
+  acquireLogLock();
   try {
-    var files = record.get("file");
-    if (files) {
-      existing = "";
-    }
-  } catch (err) {
-    existing = "";
+    var record = logRecord(app);
+    var previous = readLogText(app, record);
+    var next = previous + (previous && previous.slice(-1) !== "\n" ? "\n" : "") + line + "\n";
+    record.set("file", $filesystem.fileFromBytes(next, "log.txt"));
+    app.save(record);
+  } finally {
+    releaseLogLock();
   }
-  var previous = readLogText(app, record);
-  var next = previous + (previous && previous.slice(-1) !== "\n" ? "\n" : "") + line + "\n";
-  record.set("file", $filesystem.fileFromBytes(next, "log.txt"));
-  app.save(record);
 }
 
 /**
  * Reads the current log file text.
+ * Throws when a stored file cannot be read, instead of returning empty text.
  */
 function readLogText(app, record) {
+  var name = "";
   try {
-    var name = record.getString("file");
-    if (!name) {
-      return "";
-    }
-    var path = record.baseFilesPath() + "/" + name;
+    name = record.getString("file");
+  } catch (err) {
+    throw new Error("Could not read the log file name");
+  }
+  if (!name) {
+    return "";
+  }
+  var path = record.baseFilesPath() + "/" + name;
+  try {
     return toString($os.readFile(path));
   } catch (err) {
-    return "";
+    throw new Error("Could not read the existing log");
   }
 }
 

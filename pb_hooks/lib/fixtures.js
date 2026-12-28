@@ -132,7 +132,7 @@ function pollShipment(id) {
       id: id,
       unique_id: "FC-FIXTURE-0042",
       primary_tracking_number: "FIXTURETRACK001",
-      labels: [{ format: "pdf", size: "a6", url: "fixture://label" }],
+      labels: [{ format: "pdf", size: "4x6", url: "fixture://label" }],
       customs_invoice_url: international ? "fixture://customs" : "",
       bol_url: job.quote && job.quote.service === "pallet" ? "fixture://bol" : "",
       rate: {

@@ -4,8 +4,57 @@
  */
 
 var TOKEN_KEY = "quip.token";
+var SHIPMENT_KEY = "quip.shipmentId";
+var ATTEMPT_KEY = "quip.bookingAttemptId";
 var POLL_MS = 1000;
 var MAX_POLLS = 20;
+
+/**
+ * ISO 3166-1 alpha-2 countries for the destination select.
+ * Canada stays first so it remains the default.
+ */
+var COUNTRIES = [
+  ["CA", "Canada"], ["US", "United States"], ["AF", "Afghanistan"], ["AL", "Albania"], ["DZ", "Algeria"],
+  ["AD", "Andorra"], ["AO", "Angola"], ["AG", "Antigua and Barbuda"], ["AR", "Argentina"], ["AM", "Armenia"],
+  ["AU", "Australia"], ["AT", "Austria"], ["AZ", "Azerbaijan"], ["BS", "Bahamas"], ["BH", "Bahrain"],
+  ["BD", "Bangladesh"], ["BB", "Barbados"], ["BY", "Belarus"], ["BE", "Belgium"], ["BZ", "Belize"],
+  ["BJ", "Benin"], ["BT", "Bhutan"], ["BO", "Bolivia"], ["BA", "Bosnia and Herzegovina"], ["BW", "Botswana"],
+  ["BR", "Brazil"], ["BN", "Brunei"], ["BG", "Bulgaria"], ["BF", "Burkina Faso"], ["BI", "Burundi"],
+  ["CV", "Cabo Verde"], ["KH", "Cambodia"], ["CM", "Cameroon"], ["CF", "Central African Republic"], ["TD", "Chad"],
+  ["CL", "Chile"], ["CN", "China"], ["CO", "Colombia"], ["KM", "Comoros"], ["CG", "Congo"],
+  ["CD", "Congo (DRC)"], ["CR", "Costa Rica"], ["CI", "Cote d'Ivoire"], ["HR", "Croatia"], ["CU", "Cuba"],
+  ["CY", "Cyprus"], ["CZ", "Czechia"], ["DK", "Denmark"], ["DJ", "Djibouti"], ["DM", "Dominica"],
+  ["DO", "Dominican Republic"], ["EC", "Ecuador"], ["EG", "Egypt"], ["SV", "El Salvador"], ["GQ", "Equatorial Guinea"],
+  ["ER", "Eritrea"], ["EE", "Estonia"], ["SZ", "Eswatini"], ["ET", "Ethiopia"], ["FJ", "Fiji"],
+  ["FI", "Finland"], ["FR", "France"], ["GA", "Gabon"], ["GM", "Gambia"], ["GE", "Georgia"],
+  ["DE", "Germany"], ["GH", "Ghana"], ["GR", "Greece"], ["GD", "Grenada"], ["GT", "Guatemala"],
+  ["GN", "Guinea"], ["GW", "Guinea-Bissau"], ["GY", "Guyana"], ["HT", "Haiti"], ["HN", "Honduras"],
+  ["HU", "Hungary"], ["IS", "Iceland"], ["IN", "India"], ["ID", "Indonesia"], ["IR", "Iran"],
+  ["IQ", "Iraq"], ["IE", "Ireland"], ["IL", "Israel"], ["IT", "Italy"], ["JM", "Jamaica"],
+  ["JP", "Japan"], ["JO", "Jordan"], ["KZ", "Kazakhstan"], ["KE", "Kenya"], ["KI", "Kiribati"],
+  ["KP", "North Korea"], ["KR", "South Korea"], ["KW", "Kuwait"], ["KG", "Kyrgyzstan"], ["LA", "Laos"],
+  ["LV", "Latvia"], ["LB", "Lebanon"], ["LS", "Lesotho"], ["LR", "Liberia"], ["LY", "Libya"],
+  ["LI", "Liechtenstein"], ["LT", "Lithuania"], ["LU", "Luxembourg"], ["MG", "Madagascar"], ["MW", "Malawi"],
+  ["MY", "Malaysia"], ["MV", "Maldives"], ["ML", "Mali"], ["MT", "Malta"], ["MH", "Marshall Islands"],
+  ["MR", "Mauritania"], ["MU", "Mauritius"], ["MX", "Mexico"], ["FM", "Micronesia"], ["MD", "Moldova"],
+  ["MC", "Monaco"], ["MN", "Mongolia"], ["ME", "Montenegro"], ["MA", "Morocco"], ["MZ", "Mozambique"],
+  ["MM", "Myanmar"], ["NA", "Namibia"], ["NR", "Nauru"], ["NP", "Nepal"], ["NL", "Netherlands"],
+  ["NZ", "New Zealand"], ["NI", "Nicaragua"], ["NE", "Niger"], ["NG", "Nigeria"], ["MK", "North Macedonia"],
+  ["NO", "Norway"], ["OM", "Oman"], ["PK", "Pakistan"], ["PW", "Palau"], ["PS", "Palestine"],
+  ["PA", "Panama"], ["PG", "Papua New Guinea"], ["PY", "Paraguay"], ["PE", "Peru"], ["PH", "Philippines"],
+  ["PL", "Poland"], ["PT", "Portugal"], ["QA", "Qatar"], ["RO", "Romania"], ["RU", "Russia"],
+  ["RW", "Rwanda"], ["KN", "Saint Kitts and Nevis"], ["LC", "Saint Lucia"], ["VC", "Saint Vincent and the Grenadines"],
+  ["WS", "Samoa"], ["SM", "San Marino"], ["ST", "Sao Tome and Principe"], ["SA", "Saudi Arabia"], ["SN", "Senegal"],
+  ["RS", "Serbia"], ["SC", "Seychelles"], ["SL", "Sierra Leone"], ["SG", "Singapore"], ["SK", "Slovakia"],
+  ["SI", "Slovenia"], ["SB", "Solomon Islands"], ["SO", "Somalia"], ["ZA", "South Africa"], ["SS", "South Sudan"],
+  ["ES", "Spain"], ["LK", "Sri Lanka"], ["SD", "Sudan"], ["SR", "Suriname"], ["SE", "Sweden"],
+  ["CH", "Switzerland"], ["SY", "Syria"], ["TW", "Taiwan"], ["TJ", "Tajikistan"], ["TZ", "Tanzania"],
+  ["TH", "Thailand"], ["TL", "Timor-Leste"], ["TG", "Togo"], ["TO", "Tonga"], ["TT", "Trinidad and Tobago"],
+  ["TN", "Tunisia"], ["TR", "Turkey"], ["TM", "Turkmenistan"], ["TV", "Tuvalu"], ["UG", "Uganda"],
+  ["UA", "Ukraine"], ["AE", "United Arab Emirates"], ["GB", "United Kingdom"], ["UY", "Uruguay"], ["UZ", "Uzbekistan"],
+  ["VU", "Vanuatu"], ["VA", "Vatican City"], ["VE", "Venezuela"], ["VN", "Vietnam"], ["YE", "Yemen"],
+  ["ZM", "Zambia"], ["ZW", "Zimbabwe"], ["HK", "Hong Kong"], ["MO", "Macao"], ["PR", "Puerto Rico"],
+];
 
 var state = {
   token: sessionStorage.getItem(TOKEN_KEY) || "",
@@ -22,11 +71,18 @@ var state = {
   rates: [],
   selectedRate: null,
   paymentMethod: null,
+  paymentMethods: [],
+  paymentReady: false,
+  bookingInFlight: false,
+  bookingAttemptId: sessionStorage.getItem(ATTEMPT_KEY) || "",
   shipment: null,
+  shipmentId: sessionStorage.getItem(SHIPMENT_KEY) || "",
   labelIndex: 0,
   selectedBoxes: [],
   placesToken: "",
   placesTimer: 0,
+  formPlacesToken: "",
+  formPlacesTimer: 0,
   editingAddressId: "",
 };
 
@@ -210,6 +266,56 @@ function applyBanners() {
       ? "Autocomplete by Google Places"
       : "Places key is not set. Enter the address by hand.";
   }
+}
+
+/**
+ * Fills the destination country select with the full country list.
+ * Canada stays selected by default. Country is beyond the ASCII wireframe.
+ */
+function fillCountrySelect() {
+  var select = document.getElementById("to-country");
+  if (!select || select.getAttribute("data-filled") === "1") {
+    return Promise.resolve();
+  }
+  select.innerHTML = "";
+  COUNTRIES.forEach(function (pair) {
+    var option = document.createElement("md-select-option");
+    option.value = pair[0];
+    if (pair[0] === "CA") {
+      option.selected = true;
+    }
+    var headline = document.createElement("div");
+    headline.slot = "headline";
+    headline.textContent = pair[1];
+    option.appendChild(headline);
+    select.appendChild(option);
+  });
+  select.setAttribute("data-filled", "1");
+  return Promise.all($all("md-select-option", select).map(function (option) {
+    return option.updateComplete || Promise.resolve();
+  })).then(function () {
+    return select.updateComplete || Promise.resolve();
+  }).then(function () {
+    if (typeof select.select === "function") {
+      select.select("CA");
+    } else {
+      select.value = "CA";
+    }
+  });
+}
+
+/**
+ * Returns a random Places session token for one autocomplete session.
+ */
+function newPlacesToken() {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return window.crypto.randomUUID();
+  }
+  var bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.prototype.map.call(bytes, function (b) {
+    return (b + 256).toString(16).slice(1);
+  }).join("");
 }
 
 /**
@@ -410,7 +516,10 @@ function renderAddressForm(containerId, address) {
     '<md-outlined-text-field data-addr="label" label="Label" value="' + escapeAttr(current.label) + '"></md-outlined-text-field>' +
     '<md-outlined-text-field data-addr="name" label="Contact name" value="' + escapeAttr(current.name) + '"></md-outlined-text-field>' +
     '<md-outlined-text-field data-addr="company" label="Company" value="' + escapeAttr(current.company) + '"></md-outlined-text-field>' +
-    '<md-outlined-text-field data-addr="street" label="Street" value="' + escapeAttr(current.street) + '"></md-outlined-text-field>' +
+    '<md-outlined-text-field data-addr="street" label="Street" value="' + escapeAttr(current.street) + '" supporting-text="' +
+    (state.settings && state.settings.placesReady ? "Autocomplete by Google Places" : "Places key is not set. Enter the address by hand.") + '"></md-outlined-text-field>' +
+    '<ul class="places-list" data-addr-places hidden></ul>' +
+    '<p class="err" data-addr-places-err hidden></p>' +
     '<div class="row">' +
     '<md-outlined-text-field class="grow" data-addr="unit" label="Unit" value="' + escapeAttr(current.unit) + '"></md-outlined-text-field>' +
     '<md-outlined-text-field class="grow" data-addr="city" label="City" value="' + escapeAttr(current.city) + '"></md-outlined-text-field>' +
@@ -424,7 +533,13 @@ function renderAddressForm(containerId, address) {
     '<md-outlined-text-field class="grow" data-addr="phone" label="Phone" value="' + escapeAttr(current.phone) + '"></md-outlined-text-field>' +
     '<md-outlined-text-field class="grow" data-addr="email" label="Email" value="' + escapeAttr(current.email) + '"></md-outlined-text-field>' +
     "</div>" +
+    '<md-chip-set data-addr-loc aria-label="Ship-from location type">' +
+    '<md-filter-chip label="Commercial" data-form-loc="commercial"' + ((current.locationType || "commercial") === "commercial" ? " selected" : "") + "></md-filter-chip>" +
+    '<md-filter-chip label="Residential" data-form-loc="residential"' + (current.locationType === "residential" ? " selected" : "") + "></md-filter-chip>" +
+    '<md-filter-chip label="Limited access" data-form-loc="limited"' + (current.locationType === "limited" ? " selected" : "") + "></md-filter-chip>" +
+    "</md-chip-set>" +
     '<label class="check-row"><md-checkbox data-addr="isDefault" touch-target="wrapper" aria-label="Default address"' + (current.isDefault ? " checked" : "") + "></md-checkbox><span>Default address</span></label>" +
+    '<p class="err" data-addr-err hidden></p>' +
     '<div class="actions">' +
     '<md-text-button data-addr-cancel type="button">Cancel</md-text-button>' +
     '<md-filled-button data-addr-save type="button">Save address</md-filled-button>' +
@@ -437,6 +552,19 @@ function renderAddressForm(containerId, address) {
   root.querySelector("[data-addr-save]").addEventListener("click", function () {
     saveAddressForm(containerId);
   });
+  $all("[data-form-loc]", root).forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      $all("[data-form-loc]", root).forEach(function (other) {
+        other.selected = other === chip;
+      });
+    });
+  });
+  var street = root.querySelector("[data-addr='street']");
+  if (street) {
+    street.addEventListener("input", function () {
+      onFormAddressInput(containerId);
+    });
+  }
 }
 
 /**
@@ -449,7 +577,18 @@ function saveAddressForm(containerId) {
     var key = field.getAttribute("data-addr");
     body[key] = field.tagName === "MD-CHECKBOX" ? field.checked : field.value;
   });
-  body.locationType = body.locationType || "commercial";
+  var selectedLoc = "commercial";
+  $all("[data-form-loc]", root).forEach(function (chip) {
+    if (chip.selected) {
+      selectedLoc = chip.getAttribute("data-form-loc") || selectedLoc;
+    }
+  });
+  body.locationType = selectedLoc;
+  var errEl = root.querySelector("[data-addr-err]");
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
   var method = state.editingAddressId ? "PATCH" : "POST";
   var path = state.editingAddressId ? "/api/quip/addresses/" + state.editingAddressId : "/api/quip/addresses";
   api(method, path, body).then(function () {
@@ -462,7 +601,10 @@ function saveAddressForm(containerId) {
     fillAddressSelect("from-select");
     fillAddressSelect("book-from");
   }).catch(function (err) {
-    showError("rate-err", err.message);
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = err.message;
+    }
   });
 }
 
@@ -592,6 +734,13 @@ function afterVerified() {
       state.boxes = [defaultBox()];
     }
     renderBoxes();
+    return fillCountrySelect();
+  }).then(function () {
+    var pending = sessionStorage.getItem(SHIPMENT_KEY);
+    if (pending) {
+      resumeShipment(pending);
+      return;
+    }
     showScreen("rate");
   });
 }
@@ -627,9 +776,14 @@ function bindExclusiveChips(attr, onChange) {
 
 /**
  * Collects the destination fields into a quote address.
+ * Recipient name is the entered contact, never the city.
  */
 function destinationAddress() {
   return {
+    name: fieldValue("to-name"),
+    company: fieldValue("to-company"),
+    phone: fieldValue("to-phone"),
+    email: fieldValue("to-email"),
     street: fieldValue("to-address"),
     unit: fieldValue("to-unit"),
     city: fieldValue("to-city"),
@@ -637,7 +791,6 @@ function destinationAddress() {
     postalCode: fieldValue("to-postal"),
     country: fieldValue("to-country") || "CA",
     locationType: state.locationType,
-    name: fieldValue("to-city"),
   };
 }
 
@@ -682,9 +835,20 @@ function validateRateForm() {
     showError("rate-err", "Add a ship-from address first.");
     return false;
   }
+  if (!fieldValue("to-name")) {
+    showError("rate-err", "Enter the recipient name.");
+    return false;
+  }
   if (!fieldValue("to-postal") || !fieldValue("to-city") || !fieldValue("to-province")) {
     showError("rate-err", "Enter postal code, city, and province.");
     return false;
+  }
+  if (needsCustoms(fieldValue("to-country"))) {
+    var from = selectedFromAddress("from-select") || {};
+    if (!String(from.email || "").trim() || !fieldValue("to-email").trim()) {
+      showError("rate-err", "International shipments need an email on both the ship-from address and the destination.");
+      return false;
+    }
   }
   return true;
 }
@@ -763,14 +927,7 @@ function requestRates() {
  * Polls GET /api/quip/rates/{id}. TIMEOUT fixture never completes.
  */
 function pollRates(id, attempt) {
-  var quote = state.quote || {};
-  var to = quote.to || {};
-  var query = "?from=" + encodeURIComponent((quote.from && quote.from.label) || "") +
-    "&to=" + encodeURIComponent(String(to.postalCode || "").replace(/\s+/g, "")) +
-    "&country=" + encodeURIComponent(to.country || "CA") +
-    "&boxes=" + encodeURIComponent(String((quote.boxes || []).length)) +
-    "&weightKg=" + encodeURIComponent(String((quote.boxes && quote.boxes[0] && quote.boxes[0].weightKg) || ""));
-  return api("GET", "/api/quip/rates/" + id + query).then(function (payload) {
+  return api("GET", "/api/quip/rates/" + id).then(function (payload) {
     if (payload.done) {
       setHidden("rate-wait", true);
       state.rates = payload.rates || [];
@@ -867,13 +1024,87 @@ function openBooking() {
   fillAddressSelect("book-from", selectedFromAddress("from-select") && selectedFromAddress("from-select").id);
   setText("pay-total", "$" + state.selectedRate.price);
   showScreen("booking");
+  state.paymentReady = false;
+  state.paymentMethod = null;
+  state.paymentMethods = [];
+  setConfirmEnabled(false);
+  setText("pay-method", "Loading payment methods…");
+  setHidden("pay-select", true);
+  showError("book-err", "");
   api("GET", "/api/quip/payment-methods").then(function (data) {
     var items = data.items || [];
-    state.paymentMethod = items[0] || null;
-    setText("pay-method", state.paymentMethod ? (state.paymentMethod.label || "Payment method on file") : "No payment method on file");
+    state.paymentMethods = items;
+    state.paymentReady = true;
+    if (!items.length) {
+      state.paymentMethod = null;
+      setText("pay-method", "No payment method on file");
+      setConfirmEnabled(false);
+      return;
+    }
+    if (items.length === 1) {
+      state.paymentMethod = items[0];
+      setText("pay-method", items[0].label || "Payment method on file");
+      setHidden("pay-select", true);
+    } else {
+      fillPaymentSelect(items);
+      setText("pay-method", "Choose a payment method");
+      setHidden("pay-select", false);
+    }
+    setConfirmEnabled(true);
   }).catch(function (err) {
+    state.paymentReady = true;
+    setConfirmEnabled(false);
     showError("book-err", err.message);
   });
+}
+
+/**
+ * Enables or disables Confirm booking.
+ */
+function setConfirmEnabled(enabled) {
+  var button = document.getElementById("confirm");
+  if (button) {
+    button.disabled = !enabled || state.bookingInFlight;
+  }
+}
+
+/**
+ * Fills the payment-method select when more than one method is on file.
+ */
+function fillPaymentSelect(items) {
+  var select = document.getElementById("pay-select");
+  if (!select) {
+    return;
+  }
+  select.innerHTML = "";
+  items.forEach(function (method, index) {
+    var option = document.createElement("md-select-option");
+    option.value = method.id;
+    if (index === 0) {
+      option.selected = true;
+    }
+    var headline = document.createElement("div");
+    headline.slot = "headline";
+    headline.textContent = method.label || method.type || method.id;
+    option.appendChild(headline);
+    select.appendChild(option);
+  });
+  state.paymentMethod = items[0];
+  select.onchange = function () {
+    var id = fieldValue("pay-select");
+    state.paymentMethod = items.filter(function (item) { return item.id === id; })[0] || items[0];
+  };
+}
+
+/**
+ * Returns the booking attempt id, creating one if this confirm has none yet.
+ */
+function bookingAttemptId() {
+  if (!state.bookingAttemptId) {
+    state.bookingAttemptId = newPlacesToken();
+    sessionStorage.setItem(ATTEMPT_KEY, state.bookingAttemptId);
+  }
+  return state.bookingAttemptId;
 }
 
 /**
@@ -881,6 +1112,17 @@ function openBooking() {
  */
 function confirmBooking() {
   showError("book-err", "");
+  if (state.bookingInFlight) {
+    return;
+  }
+  if (!state.paymentReady) {
+    showError("book-err", "Payment methods are still loading.");
+    return;
+  }
+  if (state.paymentMethods.length > 1) {
+    var chosen = fieldValue("pay-select");
+    state.paymentMethod = state.paymentMethods.filter(function (item) { return item.id === chosen; })[0] || state.paymentMethod;
+  }
   if (!state.paymentMethod) {
     showError("book-err", "No payment method on file. Booking cannot continue.");
     return;
@@ -893,22 +1135,30 @@ function confirmBooking() {
     orderReference: fieldValue("order-ref"),
     declaredValue: fieldValue("declared-value"),
     insurance: document.getElementById("insurance").checked,
+    attemptId: bookingAttemptId(),
   };
   var from = selectedFromAddress("book-from");
   if (from) {
     state.quote.from = from;
   }
+  state.bookingInFlight = true;
+  setConfirmEnabled(false);
   api("POST", "/api/quip/book", {
     quote: state.quote,
     booking: booking,
     rate: state.selectedRate,
   }).then(function (started) {
+    rememberShipment(started.id);
     showScreen("booked");
     setText("booked-title", "Booking submitted");
     setText("booked-ref", "Waiting for the label…");
+    showError("booked-err", "");
     return pollShipment(started.id, 0);
   }).catch(function (err) {
     showError("book-err", err.message || "Booking failed");
+  }).then(function () {
+    state.bookingInFlight = false;
+    setConfirmEnabled(state.paymentReady && !!state.paymentMethod);
   });
 }
 
@@ -916,22 +1166,63 @@ function confirmBooking() {
  * Polls booking status until labels are stored.
  */
 function pollShipment(id, attempt) {
+  rememberShipment(id);
   return api("GET", "/api/quip/shipments/" + id).then(function (payload) {
     if (payload.status === "booked") {
       state.shipment = payload;
       renderBooked();
       return;
     }
-    if (attempt + 1 >= MAX_POLLS) {
-      showError("booked-err", "Booking is still processing. Refresh later.");
+    if (payload.status === "failed") {
+      clearShipmentMemory();
+      showError("booked-err", "Booking failed");
       return;
+    }
+    if (attempt + 1 >= MAX_POLLS) {
+      showError("booked-err", "Booking is still processing. This page will keep checking.");
     }
     return wait(POLL_MS).then(function () {
       return pollShipment(id, attempt + 1);
     });
   }).catch(function (err) {
     showError("booked-err", err.message || "Booking failed");
+    if (err.status >= 400 && err.status < 500) {
+      return;
+    }
+    return wait(POLL_MS).then(function () {
+      return pollShipment(id, attempt + 1);
+    });
   });
+}
+
+/**
+ * Stores the in-progress shipment id so a refresh can resume polling.
+ * This is not the saved-setup tag.
+ */
+function rememberShipment(id) {
+  state.shipmentId = id;
+  sessionStorage.setItem(SHIPMENT_KEY, id);
+}
+
+/**
+ * Clears the in-progress shipment and booking attempt after a terminal result or a new shipment.
+ */
+function clearShipmentMemory() {
+  state.shipmentId = "";
+  state.bookingAttemptId = "";
+  sessionStorage.removeItem(SHIPMENT_KEY);
+  sessionStorage.removeItem(ATTEMPT_KEY);
+}
+
+/**
+ * Resumes polling a shipment stored in sessionStorage after refresh.
+ */
+function resumeShipment(id) {
+  showScreen("booked");
+  setText("booked-title", "Booking submitted");
+  setText("booked-ref", "Waiting for the label…");
+  showError("booked-err", "");
+  pollShipment(id, 0);
 }
 
 /**
@@ -939,6 +1230,7 @@ function pollShipment(id, attempt) {
  */
 function renderBooked() {
   var shipment = state.shipment;
+  showError("booked-err", "");
   setText("booked-title", "Shipment booked");
   setText("booked-ref", (shipment.reference || "") + " - " + (shipment.carrier || ""));
   var booking = (shipment.payload && shipment.payload.booking) || {};
@@ -1037,6 +1329,7 @@ function printLabels() {
 
 /**
  * Prints one PDF page at a time through the browser.
+ * The next page is loaded only after afterprint, so the open dialog is not replaced.
  */
 function printJobQueue(jobs, offset, frame) {
   if (offset >= jobs.length) {
@@ -1046,12 +1339,26 @@ function printJobQueue(jobs, offset, frame) {
   apiBlob("/api/quip/shipments/" + state.shipment.id + "/documents/label?index=" + jobs[offset]).then(function (blob) {
     frame.src = URL.createObjectURL(blob);
     frame.onload = function () {
+      var advanced = false;
+      /**
+       * Advances the print queue once the current dialog has closed.
+       */
+      function next() {
+        if (advanced) {
+          return;
+        }
+        advanced = true;
+        printJobQueue(jobs, offset + 1, frame);
+      }
       try {
-        frame.contentWindow.print();
+        var win = frame.contentWindow;
+        win.addEventListener("afterprint", next);
+        window.addEventListener("afterprint", next);
+        win.print();
       } catch (err) {
         window.open(frame.src);
+        next();
       }
-      printJobQueue(jobs, offset + 1, frame);
     };
   });
 }
@@ -1076,6 +1383,8 @@ function newShipment() {
   state.selectedRate = null;
   state.shipment = null;
   state.products = [];
+  state.bookingAttemptId = "";
+  clearShipmentMemory();
   state.boxes = [defaultBox()];
   renderBoxes();
   showScreen("rate");
@@ -1149,7 +1458,7 @@ function searchPlaces() {
     return;
   }
   if (!state.placesToken) {
-    state.placesToken = String(Date.now());
+    state.placesToken = newPlacesToken();
   }
   api("POST", "/api/quip/places/autocomplete", {
     input: input,
@@ -1157,11 +1466,14 @@ function searchPlaces() {
   }).then(function (data) {
     if (data.degraded) {
       setHidden("places-list", true);
+      showError("places-err", data.message || "Google Places lookup failed. Enter the address by hand.");
       return;
     }
+    showError("places-err", "");
     renderPlaces(data.predictions || []);
   }).catch(function () {
     setHidden("places-list", true);
+    showError("places-err", "Google Places lookup failed. Enter the address by hand.");
   });
 }
 
@@ -1176,6 +1488,9 @@ function renderPlaces(predictions) {
     var button = document.createElement("button");
     button.type = "button";
     button.textContent = prediction.description || prediction.text || "";
+    /**
+     * Fills destination fields from the chosen Places prediction.
+     */
     button.addEventListener("click", function () {
       choosePlace(prediction.placeId || prediction.place_id);
     });
@@ -1183,6 +1498,136 @@ function renderPlaces(predictions) {
     list.appendChild(item);
   });
   setHidden("places-list", !predictions.length);
+}
+
+/**
+ * Debounced Places autocomplete on the ship-from street field.
+ */
+function onFormAddressInput(containerId) {
+  if (!state.settings || !state.settings.placesReady) {
+    return;
+  }
+  clearTimeout(state.formPlacesTimer);
+  state.formPlacesTimer = setTimeout(function () {
+    searchFormPlaces(containerId);
+  }, 250);
+}
+
+/**
+ * Requests Places predictions for the open ship-from address form.
+ */
+function searchFormPlaces(containerId) {
+  var root = document.getElementById(containerId);
+  var street = root && root.querySelector("[data-addr='street']");
+  var input = street ? String(street.value || "") : "";
+  var list = root && root.querySelector("[data-addr-places]");
+  var err = root && root.querySelector("[data-addr-places-err]");
+  if (!input) {
+    if (list) {
+      list.hidden = true;
+    }
+    return;
+  }
+  if (!state.formPlacesToken) {
+    state.formPlacesToken = newPlacesToken();
+  }
+  api("POST", "/api/quip/places/autocomplete", {
+    input: input,
+    sessionToken: state.formPlacesToken,
+  }).then(function (data) {
+    if (data.degraded) {
+      if (list) {
+        list.hidden = true;
+      }
+      if (err) {
+        err.hidden = false;
+        err.textContent = data.message || "Google Places lookup failed. Enter the address by hand.";
+      }
+      return;
+    }
+    if (err) {
+      err.hidden = true;
+      err.textContent = "";
+    }
+    renderFormPlaces(containerId, data.predictions || []);
+  }).catch(function () {
+    if (list) {
+      list.hidden = true;
+    }
+    if (err) {
+      err.hidden = false;
+      err.textContent = "Google Places lookup failed. Enter the address by hand.";
+    }
+  });
+}
+
+/**
+ * Renders Places predictions inside the ship-from address form.
+ */
+function renderFormPlaces(containerId, predictions) {
+  var root = document.getElementById(containerId);
+  var list = root.querySelector("[data-addr-places]");
+  list.innerHTML = "";
+  predictions.forEach(function (prediction) {
+    var item = document.createElement("li");
+    var button = document.createElement("button");
+    button.type = "button";
+    button.textContent = prediction.description || "";
+    /**
+     * Fills the ship-from form from the chosen Places prediction.
+     */
+    button.addEventListener("click", function () {
+      chooseFormPlace(containerId, prediction.placeId);
+    });
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+  list.hidden = !predictions.length;
+}
+
+/**
+ * Fills ship-from form fields from Place Details.
+ */
+function chooseFormPlace(containerId, placeId) {
+  var root = document.getElementById(containerId);
+  api("POST", "/api/quip/places/details", {
+    placeId: placeId,
+    sessionToken: state.formPlacesToken,
+  }).then(function (data) {
+    state.formPlacesToken = "";
+    var list = root.querySelector("[data-addr-places]");
+    if (list) {
+      list.hidden = true;
+    }
+    if (data.degraded) {
+      var err = root.querySelector("[data-addr-places-err]");
+      if (err) {
+        err.hidden = false;
+        err.textContent = data.message || "Google Places lookup failed. Enter the address by hand.";
+      }
+      return;
+    }
+    setFormAddr(root, "street", data.street || data.formatted || "");
+    setFormAddr(root, "city", data.city || "");
+    setFormAddr(root, "province", data.province || "");
+    setFormAddr(root, "postalCode", data.postalCode || "");
+    if (data.country) {
+      setFormAddr(root, "country", data.country);
+    }
+    if (data.unit) {
+      setFormAddr(root, "unit", data.unit);
+    }
+  });
+}
+
+/**
+ * Writes one ship-from form field.
+ */
+function setFormAddr(root, key, value) {
+  var field = root.querySelector("[data-addr='" + key + "']");
+  if (field) {
+    field.value = value == null ? "" : String(value);
+  }
 }
 
 /**
@@ -1196,8 +1641,10 @@ function choosePlace(placeId) {
     state.placesToken = "";
     setHidden("places-list", true);
     if (data.degraded) {
+      showError("places-err", data.message || "Google Places lookup failed. Enter the address by hand.");
       return;
     }
+    showError("places-err", "");
     setFieldValue("to-address", data.street || data.formatted || fieldValue("to-address"));
     setFieldValue("to-city", data.city || "");
     setFieldValue("to-province", data.province || "");
@@ -1323,6 +1770,18 @@ function bindUi() {
     openDocument("customs");
   });
   document.getElementById("new-shipment").addEventListener("click", newShipment);
+  var paySelect = document.getElementById("pay-select");
+  if (paySelect) {
+    /**
+     * Records the payment method chosen when more than one is on file.
+     */
+    paySelect.addEventListener("change", function () {
+      var id = fieldValue("pay-select");
+      state.paymentMethod = (state.paymentMethods || []).filter(function (item) {
+        return item.id === id;
+      })[0] || state.paymentMethod;
+    });
+  }
   document.getElementById("save-settings").addEventListener("click", function () {
     saveSettings();
   });

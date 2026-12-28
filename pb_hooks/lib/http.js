@@ -88,6 +88,7 @@ function shipmentPublic(record) {
     hasBol: !!(documents.bol && documents.bol.pdfBase64),
     hasCustoms: !!(documents.customs && documents.customs.pdfBase64),
     payload: parseJsonField(record.get("payload")),
+    fixture: !!(parseJsonField(record.get("payload")).fixture) || record.get("environment") === "fixture",
   };
 }
 

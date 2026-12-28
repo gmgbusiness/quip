@@ -70,8 +70,18 @@
       <md-filled-card class="inline-form" id="from-form" hidden></md-filled-card>
 
       <p class="group-label">Deliver to</p>
+      <!-- Recipient name, company, phone, and email are beyond the ASCII wireframe because Freightcom needs a recipient, and international shipments need an email on both ends. -->
+      <div class="row">
+        <md-outlined-text-field class="grow" id="to-name" label="Recipient name"></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-company" label="Company"></md-outlined-text-field>
+      </div>
+      <div class="row">
+        <md-outlined-text-field class="grow" id="to-phone" label="Phone"></md-outlined-text-field>
+        <md-outlined-text-field class="grow" id="to-email" label="Email" type="email"></md-outlined-text-field>
+      </div>
       <md-outlined-text-field id="to-address" label="Address" autocomplete="off" supporting-text="Autocomplete by Google Places"></md-outlined-text-field>
       <ul class="places-list" id="places-list" hidden></ul>
+      <p class="err" id="places-err" hidden></p>
       <div class="row">
         <md-outlined-text-field class="grow" id="to-postal" label="Postal code"></md-outlined-text-field>
         <md-outlined-text-field class="grow" id="to-unit" label="Unit / suite"></md-outlined-text-field>
@@ -81,19 +91,11 @@
         <md-outlined-text-field class="grow" id="to-province" label="Province / state"></md-outlined-text-field>
       </div>
       <!-- Country was added beyond the ASCII wireframe so customs can appear when destination is outside Canada. -->
-      <md-outlined-select id="to-country" label="Country" supporting-text="Added beyond the wireframe so customs can appear when destination is outside Canada.">
-        <md-select-option selected value="CA"><div slot="headline">Canada</div></md-select-option>
-        <md-select-option value="US"><div slot="headline">United States</div></md-select-option>
-        <md-select-option value="MX"><div slot="headline">Mexico</div></md-select-option>
-        <md-select-option value="GB"><div slot="headline">United Kingdom</div></md-select-option>
-        <md-select-option value="FR"><div slot="headline">France</div></md-select-option>
-        <md-select-option value="DE"><div slot="headline">Germany</div></md-select-option>
-        <md-select-option value="AU"><div slot="headline">Australia</div></md-select-option>
-        <md-select-option value="JP"><div slot="headline">Japan</div></md-select-option>
-      </md-outlined-select>
+      <md-outlined-select id="to-country" label="Country" supporting-text="Added beyond the wireframe so customs can appear when destination is outside Canada."></md-outlined-select>
       <md-chip-set aria-label="Location type">
         <md-filter-chip label="Commercial" data-loc="commercial" selected></md-filter-chip>
         <md-filter-chip label="Residential" data-loc="residential"></md-filter-chip>
+        <md-filter-chip label="Limited access" data-loc="limited"></md-filter-chip>
       </md-chip-set>
 
       <p class="group-label" id="service-heading">Parcel</p>
@@ -187,14 +189,15 @@
       <md-filled-card class="pay">
         <div>
           <p>Freightcom account</p>
-          <p class="support" id="pay-method">Payment method on file</p>
+          <p class="support" id="pay-method">Loading payment methods…</p>
+          <md-outlined-select id="pay-select" label="Payment method" hidden></md-outlined-select>
         </div>
         <p class="rate-price" id="pay-total"></p>
       </md-filled-card>
       <p class="err" id="book-err" hidden></p>
       <div class="actions">
         <md-text-button id="book-back" type="button">Back</md-text-button>
-        <md-filled-button id="confirm" type="button">Confirm booking</md-filled-button>
+        <md-filled-button id="confirm" type="button" disabled>Confirm booking</md-filled-button>
       </div>
     </section>
 
@@ -248,6 +251,7 @@
       <div class="addr-list" id="addr-list"></div>
       <md-outlined-button id="settings-add" type="button">Add address</md-outlined-button>
       <md-filled-card class="inline-form" id="settings-form" hidden></md-filled-card>
+      <p class="err" id="settings-err" hidden></p>
       <p class="group-label">API keys</p>
       <div class="row">
         <md-outlined-text-field class="grow" id="fc-key-display" label="Freightcom API key" readonly></md-outlined-text-field>

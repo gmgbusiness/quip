@@ -129,6 +129,7 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
 
   /**
    * Fixture rates, booking, international customs, timeout, and booking failure.
+   * Booking sends a stable attempt id, and a booked fixture shipment is marked fixture.
    */
   it("quotes, books, times out, and fails booking with fixtures", function () {
     var quote = {
@@ -143,12 +144,14 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
         email: "shipper@quip.local",
       },
       to: {
+        name: "Recipient",
         street: "417 Rue Saint-Pierre",
         city: "Montreal",
         province: "QC",
         postalCode: "H2Y2M4",
         country: "CA",
         locationType: "commercial",
+        email: "recv@quip.local",
       },
       boxes: [{ weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25, quantity: 1 }],
       service: "parcel",
@@ -206,7 +209,7 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
     }).then(function (pay) {
       return api("POST", "/api/quip/book", {
         quote: quote,
-        booking: { paymentMethodId: pay.data.items[0].id, pickup: "pickup", readyTime: "14h", closingTime: "17h", insurance: true, declaredValue: "250" },
+        booking: { paymentMethodId: pay.data.items[0].id, pickup: "pickup", readyTime: "14h", closingTime: "17h", insurance: true, declaredValue: "250", attemptId: "integration-attempt-1" },
         rate: { serviceId: "purolator.ground", name: "Purolator Ground", price: "18.42", currency: "CAD" },
       }, token);
     }).then(function (booked) {
@@ -214,11 +217,12 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" || 
       return pollShipment(booked.data.id, 0);
     }).then(function (ready) {
       assert.equal(ready.data.status, "booked");
+      assert.equal(ready.data.fixture, true);
       var failQuote = JSON.parse(JSON.stringify(quote));
       failQuote.to.postalCode = "FAILBOOK";
       return api("POST", "/api/quip/book", {
         quote: failQuote,
-        booking: { paymentMethodId: "fixture-card", pickup: "drop" },
+        booking: { paymentMethodId: "fixture-card", pickup: "drop", attemptId: "integration-attempt-fail" },
         rate: { serviceId: "purolator.ground", name: "Purolator Ground", price: "18.42" },
       }, token);
     }).then(function (failed) {

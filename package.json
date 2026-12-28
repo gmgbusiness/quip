@@ -5,7 +5,8 @@
   "description": "Quip Freightcom rate, book, and label interface",
   "scripts": {
     "bundle": "rollup -c",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/unit.test.js",
+    "test:integration": "node --test tests/integration.test.js"
   },
   "dependencies": {
     "@material/web": "2.5.0",

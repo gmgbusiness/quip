@@ -169,7 +169,8 @@ routerAdd("POST", "/api/quip/places/autocomplete", (e) => {
     return e.json(200, { degraded: true, predictions: [] });
   }
   var body = http.readBody(e);
-  return e.json(200, { degraded: false, predictions: places.autocomplete(key, body.input || "", body.sessionToken || "") });
+  var result = places.autocomplete(key, body.input || "", body.sessionToken || "");
+  return e.json(200, result);
 }, $apis.requireAuth("users"));
 
 /**
@@ -201,7 +202,13 @@ routerAdd("POST", "/api/quip/rates", (e) => {
     throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
   }
   var quote = http.readBody(e);
+  var mapper = require(__hooks + "/lib/freightcom-map.js");
+  var emailError = mapper.internationalEmailError(quote);
+  if (emailError) {
+    throw new BadRequestError(emailError);
+  }
   var started = freightcom.startRate(store.environment(e.app), key, quote);
+  quote.fixture = !!started.fixture;
   store.rememberQuote(started.request_id, quote);
   return e.json(202, started);
 }, $apis.requireAuth("users"));
@@ -224,6 +231,7 @@ routerAdd("GET", "/api/quip/rates/{id}", (e) => {
   if (done && rates.length) {
     var fields = store.quoteLogFields(e.request.pathValue("id"), rates[0], store.environment(e.app));
     if (fields) {
+      fields.fixture = !!payload.fixture || !!fields.fixture;
       store.logQuote(e.app, fields);
     }
   }
@@ -263,6 +271,14 @@ routerAdd("POST", "/api/quip/book", (e) => {
     throw new BadRequestError("Freightcom key is not set. Add it in Settings to book.");
   }
   var body = http.readBody(e);
+  var mapper = require(__hooks + "/lib/freightcom-map.js");
+  var emailError = mapper.internationalEmailError(body.quote);
+  if (emailError) {
+    throw new BadRequestError(emailError);
+  }
+  if (!body.booking || !body.booking.attemptId) {
+    throw new BadRequestError("Booking attempt id is required");
+  }
   var started = freightcom.startShipment(store.environment(e.app), key, body.quote, body.booking, body.rate);
   if (started.error) {
     throw new BadRequestError(started.message || "Booking failed");
@@ -272,7 +288,8 @@ routerAdd("POST", "/api/quip/book", (e) => {
   record.set("freightcomId", started.id);
   record.set("status", "submitted");
   record.set("carrier", (body.rate && body.rate.name) || "");
-  record.set("environment", store.environment(e.app));
+  record.set("environment", started.fixture ? "fixture" : store.environment(e.app));
+  body.fixture = !!started.fixture;
   record.set("payload", body);
   e.app.save(record);
   return e.json(202, { id: record.id, freightcomId: started.id, status: "submitted", fixture: !!started.fixture });
@@ -323,6 +340,7 @@ routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
     currency: rate.currency || "CAD",
     tracking: record.get("tracking"),
     env: store.environment(e.app),
+    fixture: record.get("environment") === "fixture" || !!bookingPayload.fixture,
   });
   return e.json(200, http.shipmentPublic(record));
 }, $apis.requireAuth("users"));
