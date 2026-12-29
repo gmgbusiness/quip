@@ -15,6 +15,7 @@ const formValidate = require("../pb_public/js/form-validate.js");
 const bookedPanel = require("../pb_public/js/booked-panel.js");
 const boxes = require("../pb_public/js/boxes.js");
 const theme = require("../pb_public/js/theme.js");
+const loggate = require("../pb_hooks/lib/loggate.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -468,22 +469,37 @@ describe("log lines", function () {
 });
 
 /**
- * Default box values are numbers only.
+ * Fresh boxes start at zero. Default-box parse helpers are gone.
  */
-describe("default box", function () {
-  it("accepts numeric measurements", function () {
-    assert.deepEqual(store.parseDefaultBox({ weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25 }), {
-      weightKg: 4.5,
-      lengthCm: 40,
-      widthCm: 30,
-      heightCm: 25,
+describe("fresh box defaults", function () {
+  /**
+   * A new box is 0/0/0/0 with Quantity 1.
+   */
+  it("starts measurements at zero and quantity at one", function () {
+    assert.deepEqual(boxes.emptyBox(), {
+      weightKg: 0,
+      lengthCm: 0,
+      widthCm: 0,
+      heightCm: 0,
+      quantity: 1,
     });
   });
   /**
-   * Default box measurements must be numbers, not strings.
+   * Zero and blank measurements fail the Get rates field check.
    */
-  it("rejects a non-numeric measurement", function () {
-    assert.equal(store.parseDefaultBox({ weightKg: "4.5\"", lengthCm: 40, widthCm: 30, heightCm: 25 }), null);
+  it("rejects zero measurements and quantity below one", function () {
+    assert.equal(boxes.measurementError(0), "Enter a measurement greater than zero.");
+    assert.equal(boxes.measurementError(""), "Enter a measurement greater than zero.");
+    assert.equal(boxes.measurementError(4.5), "");
+    assert.equal(boxes.quantityError(0), "Enter a quantity of at least 1.");
+    assert.equal(boxes.quantityError(1), "");
+  });
+  /**
+   * Store no longer exports default-box parsers or fallbacks.
+   */
+  it("removes default-box helpers from the store", function () {
+    assert.equal(store.parseDefaultBox, undefined);
+    assert.equal(store.safeDefaultBox, undefined);
   });
 });
 
@@ -1522,22 +1538,22 @@ describe("live-call block while login is off", function () {
     recordNetwork(calls);
     assert.throws(function () {
       freightcom.requireFreightcomReady("real-live-key");
-    }, /Live Freightcom calls are disabled until login returns/);
+    }, /Live shipping calls are disabled until login returns/);
     assert.throws(function () {
       freightcom.startRate("test", "real-live-key", sampleQuote());
-    }, /Live Freightcom calls are disabled until login returns/);
+    }, /Live shipping calls are disabled until login returns/);
     assert.throws(function () {
       freightcom.pollRate("production", "real-live-key", "rate-1");
-    }, /Live Freightcom calls are disabled until login returns/);
+    }, /Live shipping calls are disabled until login returns/);
     assert.throws(function () {
       freightcom.paymentMethods("test", "real-live-key");
-    }, /Live Freightcom calls are disabled until login returns/);
+    }, /Live shipping calls are disabled until login returns/);
     assert.throws(function () {
       freightcom.startShipment("test", "real-live-key", sampleQuote(), { pickup: "drop" }, { serviceId: "svc" });
-    }, /Live Freightcom calls are disabled until login returns/);
+    }, /Live shipping calls are disabled until login returns/);
     assert.throws(function () {
       freightcom.pollShipment("test", "real-live-key", "ship-1");
-    }, /Live Freightcom calls are disabled until login returns/);
+    }, /Live shipping calls are disabled until login returns/);
     assert.equal(calls.length, 0);
   });
 });
@@ -1895,7 +1911,7 @@ describe("vertical rhythm", function () {
 });
 
 /**
- * Home routes from the logotype and the app-bar Get a rate action.
+ * Home routes from the logotype and the app-bar New shipment action.
  */
 describe("home navigation", function () {
   /**
@@ -1907,28 +1923,32 @@ describe("home navigation", function () {
 
   /**
    * The Fraunces logotype is a real button with the specified accessible name.
-   * The step label follows the logotype with no environment sibling between them.
+   * The tagline sits under the logotype. The step label is gone from the app bar.
    */
   it("makes the logotype a labelled home button", function () {
     var html = readPublic("index.html");
-    assert.match(html, /<button type="button" class="brand" id="brand-home" aria-label="Quip — Get a rate">Quip<\/button>/);
+    assert.match(html, /<button type="button" class="brand" id="brand-home" aria-label="Quip — New shipment">Quip<\/button>/);
     assert.doesNotMatch(html, /<span class="brand">Quip<\/span>/);
-    assert.match(html, /id="brand-home"[\s\S]*id="step"/);
+    assert.match(html, /id="brand-home"[\s\S]*class="tagline">Quick Shipping Rates for Ecommerce/);
+    assert.doesNotMatch(html, /id="step"/);
     assert.doesNotMatch(html, /id="env-indicator"/);
     assert.doesNotMatch(html, /id="brand-home"[^>]*data-nav=/);
+    assert.match(html, /<title>Quip — Quick Shipping Rates for Ecommerce<\/title>/);
   });
 
   /**
-   * App bars at every width carry Get a rate then Settings. Log is not a top-level action.
+   * App bars at every width carry New shipment then Settings. Log is not a top-level action.
    */
-  it("adds a labelled Get a rate app-bar action", function () {
+  it("adds a labelled New shipment app-bar action", function () {
     var html = readPublic("index.html");
     var actions = html.match(/<div class="bar-actions" id="bar-actions">[\s\S]*?<\/div>/);
     assert.ok(actions);
     assert.match(actions[0], /id="open-rate" data-nav="rate"/);
+    assert.match(actions[0], />New shipment</);
     assert.ok(actions[0].indexOf('id="open-rate"') < actions[0].indexOf('id="open-settings"'));
     assert.doesNotMatch(actions[0], /id="open-log"/);
     assert.doesNotMatch(html, /id="nav-bar"/);
+    assert.doesNotMatch(html, /Get a rate/);
   });
 
   /**
@@ -1948,9 +1968,9 @@ describe("home navigation", function () {
   });
 
   /**
-   * Both home controls call the existing rate return path; the logotype is a no-op on Get a rate.
+   * Both home controls call the existing rate return path; the logotype is a no-op on New shipment.
    */
-  it("wires both home controls to Get a rate", function () {
+  it("wires both home controls to New shipment", function () {
     var js = readPublic("js/app.js");
     assert.match(js, /function openRate\(\) \{\s*showScreen\("rate"\);/);
     assert.match(js, /function openRateFromBrand\(\) \{\s*if \(state\.screen === "rate"\) \{\s*return;/);
@@ -2018,7 +2038,7 @@ describe("final material pass", function () {
 });
 
 /**
- * Get a rate box headers, Remove box, Undo restore, and post-remove focus.
+ * New shipment box headers, Remove box, Undo restore, and post-remove focus.
  */
 describe("remove box", function () {
   /**
@@ -2179,19 +2199,21 @@ describe("API log in Settings", function () {
   }
 
   /**
-   * Settings order is Appearance, Ship-from, API keys, Diagnostics, Default box, Save.
+   * Settings order is Appearance, Ship-from, API keys, Diagnostics, Save. Default box is gone.
    */
-  it("places the Diagnostics group after API keys and before Default box", function () {
+  it("places the Diagnostics group after API keys and before Save", function () {
     var html = readPublic("index.html");
     var settings = html.slice(html.indexOf('id="screen-settings"'), html.indexOf('id="screen-log"'));
     assert.ok(settings.indexOf(">Appearance<") < settings.indexOf(">Ship-from addresses<"));
     assert.ok(settings.indexOf(">Ship-from addresses<") < settings.indexOf(">API keys<"));
     assert.ok(settings.indexOf(">API keys<") < settings.indexOf(">Diagnostics<"));
-    assert.ok(settings.indexOf(">Diagnostics<") < settings.indexOf(">Default box<"));
-    assert.ok(settings.indexOf(">Default box<") < settings.indexOf('id="save-settings"'));
+    assert.ok(settings.indexOf(">Diagnostics<") < settings.indexOf('id="save-settings"'));
+    assert.doesNotMatch(settings, /Default box/);
+    assert.doesNotMatch(settings, /id="def-weight"/);
     assert.match(settings, /id="open-api-log"/);
     assert.match(settings, />API log</);
-    assert.match(settings, /Freightcom and Places calls, newest first\. Keys redacted\./);
+    assert.match(settings, /Carrier and Places calls, newest first\. Keys redacted\./);
+    assert.match(settings, /class="settings-signature" aria-hidden="true">GG</);
   });
 
   /**
@@ -2258,7 +2280,181 @@ describe("API log in Settings", function () {
     assert.match(log, /data-log-kind="places"/);
     assert.match(log, /data-log-kind="error"/);
     assert.match(log, /id="download-log"/);
+    assert.match(log, /id="lock-log"/);
     assert.match(log, /id="log-list"/);
+    assert.match(log, /API log is locked/);
     assert.match(html, /id="banner-fixture"/);
+  });
+});
+
+/**
+ * Issue 40: user-facing copy, log gate, tagline, GG, and zero-start boxes.
+ */
+describe("issue 40 batch", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * Builds a PocketBase-like app with one users record for gate tests.
+   */
+  function fakeApp(password, hasUser) {
+    return {
+      findRecordsByFilter: function () {
+        if (!hasUser) {
+          return [];
+        }
+        return [{
+          validatePassword: function (value) {
+            return value === password;
+          },
+        }];
+      },
+    };
+  }
+
+  /**
+   * Builds a request-like object for cookie and header reads.
+   */
+  function fakeEvent(headers) {
+    var map = headers || {};
+    return {
+      request: {
+        header: {
+          get: function (name) {
+            return map[name] || "";
+          },
+        },
+      },
+      response: {
+        header: function () {
+          return {
+            set: function () {},
+          };
+        },
+      },
+    };
+  }
+
+  /**
+   * Rendered UI files contain no Freightcom in titles, labels, or visible strings.
+   */
+  it("removes Freightcom from rendered UI strings", function () {
+    var html = readPublic("index.html");
+    var js = readPublic("js/app.js");
+    assert.doesNotMatch(html, /Freightcom/);
+    assert.match(html, /Fixture responses — not live rates/);
+    assert.match(html, /Shipping key is not set/);
+    assert.match(html, /Shipping API key/);
+    assert.match(html, /Carrier account/);
+    assert.match(html, /Waiting for rates/);
+    assert.match(html, /value="freightcom"/);
+    assert.match(html, />Shipping provider</);
+    assert.doesNotMatch(js, /Replace Freightcom key/);
+    assert.doesNotMatch(js, /Clear Freightcom key/);
+    assert.doesNotMatch(js, /Freightcom key is not set/);
+    assert.doesNotMatch(js, /Freightcom rates timed out/);
+    assert.match(js, /Replace shipping key/);
+    assert.match(js, /Rates timed out/);
+  });
+
+  /**
+   * Fresh boxes and Add box use emptyBox. Undo still restores captured values.
+   */
+  it("starts fresh boxes at zero and keeps Undo restore", function () {
+    var js = readPublic("js/app.js");
+    assert.match(js, /function defaultBox\(\) \{\s*return boxApi\(\)\.emptyBox/);
+    assert.match(js, /state\.boxes\.push\(defaultBox\(\)\)/);
+    assert.match(js, /function validateBoxes/);
+    assert.match(js, /function undoRemovedBox/);
+    assert.doesNotMatch(js, /numericBoxValue/);
+    assert.doesNotMatch(js, /def-weight/);
+    assert.doesNotMatch(js, /4\.5/);
+  });
+
+  /**
+   * Creepster is self-hosted. Settings GG is decorative.
+   */
+  it("self-hosts the Creepster GG subset", function () {
+    var theme = readPublic("css/theme.css");
+    var css = readPublic("css/app.css");
+    var html = readPublic("index.html");
+    assert.match(theme, /Creepster GG/);
+    assert.match(theme, /creepster-gg\.woff2/);
+    assert.doesNotMatch(html, /fonts.googleapis.com\/css2\?family=Creepster/);
+    assert.match(css, /\.settings-signature \{[\s\S]*Creepster GG/);
+    assert.match(html, /aria-hidden="true">GG</);
+    assert.equal(fs.existsSync(path.join(__dirname, "../pb_public/fonts/creepster-gg.woff2")), true);
+  });
+
+  /**
+   * Tagline CSS keeps supporting type and nowrap so compact width does not shrink it.
+   */
+  it("stacks the tagline under the logotype", function () {
+    var css = readPublic("css/app.css");
+    assert.match(css, /\.tagline \{[\s\S]*on-surface-variant/);
+    assert.match(css, /\.tagline \{[\s\S]*white-space: nowrap;/);
+    assert.match(css, /\.bar \{[\s\S]*flex-wrap: wrap;/);
+    assert.match(css, /\.brand-block \{/);
+  });
+
+  /**
+   * Unlock succeeds only for the users password and never stores that password.
+   */
+  it("unlocks the log with the users password", function () {
+    loggate.resetForTests();
+    var app = fakeApp("gate-secret", true);
+    var event = fakeEvent({});
+    var wrong = loggate.unlock(app, event, "nope");
+    assert.equal(wrong.status, 401);
+    var blank = loggate.unlock(app, event, "");
+    assert.equal(blank.status, 400);
+    var ok = loggate.unlock(app, event, "gate-secret");
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.ok, true);
+    assert.equal(loggate.sessionValid(ok.token), true);
+    loggate.destroySession(ok.token);
+    assert.equal(loggate.sessionValid(ok.token), false);
+  });
+
+  /**
+   * Missing users keep the log locked with the PocketBase setup message.
+   */
+  it("stays locked when no users record exists", function () {
+    loggate.resetForTests();
+    var result = loggate.unlock(fakeApp("gate-secret", false), fakeEvent({}), "gate-secret");
+    assert.equal(result.status, 403);
+    assert.match(result.body.message, /PocketBase user/);
+  });
+
+  /**
+   * Five failures in the window return 429. The limit is 5 per 15 minutes.
+   */
+  it("rate-limits repeated unlock failures", function () {
+    loggate.resetForTests();
+    var app = fakeApp("gate-secret", true);
+    var event = fakeEvent({});
+    var i = 0;
+    var last = null;
+    for (i = 0; i < 5; i++) {
+      last = loggate.unlock(app, event, "wrong");
+    }
+    assert.equal(last.status, 429);
+    assert.equal(loggate.MAX_FAILURES, 5);
+    assert.equal(loggate.FAIL_WINDOW_MS, 15 * 60 * 1000);
+    assert.equal(loggate.SESSION_MS, 15 * 60 * 1000);
+  });
+
+  /**
+   * Log read helpers reject a missing session token.
+   */
+  it("rejects log reads without a session", function () {
+    loggate.resetForTests();
+    assert.throws(function () {
+      loggate.requireSession(fakeEvent({}));
+    }, /locked/);
   });
 });

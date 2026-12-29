@@ -116,7 +116,8 @@ routerAdd("GET", "/api/quip/settings", (e) => {
 } /*, $apis.requireAuth("users") */);
 
 /**
- * Saves environment, default box, and optional replacement keys.
+ * Saves environment and optional replacement keys.
+ * Stored defaultBox is cleared on every save; the UI no longer reads it.
  * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("POST", "/api/quip/settings", (e) => {
@@ -129,13 +130,8 @@ routerAdd("POST", "/api/quip/settings", (e) => {
   if (body.environment === "test" || body.environment === "production") {
     record.set("environment", body.environment);
   }
-  if (body.defaultBox) {
-    var box = store.parseDefaultBox(body.defaultBox);
-    if (!box) {
-      throw new BadRequestError("Default box measurements must be numbers.");
-    }
-    record.set("defaultBox", box);
-  }
+  // Issue 40: default box sizes are gone. Clear any leftover stored value on save.
+  record.set("defaultBox", null);
   if (body.defaultAddress) {
     record.set("defaultAddress", body.defaultAddress);
   }
@@ -527,11 +523,52 @@ routerAdd("GET", "/api/quip/shipments/{id}/documents/{kind}", (e) => {
 } /*, $apis.requireAuth("users") */);
 
 /**
+ * Reports whether the API log is unlocked and whether a PocketBase user exists.
+ * TEMPORARY (issue 18): app login stays commented out. This gate is log-only.
+ * When login returns later, an authenticated session may satisfy the gate.
+ */
+routerAdd("GET", "/api/quip/log/status", (e) => {
+  var loggate = require(__hooks + "/lib/loggate.js");
+  return e.json(200, loggate.statusPayload(e.app, e));
+});
+
+/**
+ * Unlocks the API log with the PocketBase users password.
+ * The password is verified server-side and is never stored, logged, or returned.
+ * TEMPORARY (issue 18): app login stays commented out. This gate is log-only.
+ * When login returns later, an authenticated session may satisfy the gate.
+ */
+routerAdd("POST", "/api/quip/log/unlock", (e) => {
+  var http = require(__hooks + "/lib/http.js");
+  var loggate = require(__hooks + "/lib/loggate.js");
+  var body = http.readBody(e);
+  var result = loggate.unlock(e.app, e, body.password);
+  // Drop the password from the parsed body so later logging cannot echo it.
+  if (body && typeof body === "object") {
+    body.password = "";
+  }
+  return e.json(result.status, result.body);
+});
+
+/**
+ * Ends the log session immediately and clears the HttpOnly cookie.
+ * TEMPORARY (issue 18): app login stays commented out. This gate is log-only.
+ */
+routerAdd("POST", "/api/quip/log/lock", (e) => {
+  var loggate = require(__hooks + "/lib/loggate.js");
+  return e.json(200, loggate.lock(e));
+});
+
+/**
  * Lists diagnostic API log entries newest first.
- * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
+ * Requires a live log unlock session. Client-side hiding is not enough.
+ * TEMPORARY (issue 18): requireAuth and requireVerified stay commented out until login returns.
+ * When login returns later, an authenticated session may satisfy the gate.
  */
 routerAdd("GET", "/api/quip/api-log", (e) => {
   var http = require(__hooks + "/lib/http.js");
+  var loggate = require(__hooks + "/lib/loggate.js");
+  loggate.requireSession(e);
   // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
   // http.requireVerified(e);
   var apilog = require(__hooks + "/lib/apilog.js");
@@ -552,10 +589,14 @@ routerAdd("GET", "/api/quip/api-log", (e) => {
 
 /**
  * Downloads the raw diagnostic JSONL log.
- * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
+ * Requires a live log unlock session. Client-side hiding is not enough.
+ * TEMPORARY (issue 18): requireAuth and requireVerified stay commented out until login returns.
+ * When login returns later, an authenticated session may satisfy the gate.
  */
 routerAdd("GET", "/api/quip/api-log/download", (e) => {
   var http = require(__hooks + "/lib/http.js");
+  var loggate = require(__hooks + "/lib/loggate.js");
+  loggate.requireSession(e);
   // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
   // http.requireVerified(e);
   var apilog = require(__hooks + "/lib/apilog.js");

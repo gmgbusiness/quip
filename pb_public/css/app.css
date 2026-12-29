@@ -31,13 +31,29 @@
 .bar {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  height: var(--bar-height);
   min-height: var(--bar-height);
-  padding: 0 var(--layout-margin);
+  padding: 8px var(--layout-margin);
   background: var(--md-sys-color-surface);
   color: var(--md-sys-color-on-surface);
+}
+
+/* Logotype plus tagline. The tagline is subtitle type under the wordmark. */
+.brand-block {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.tagline {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-support);
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 .bar.scrolled {
@@ -64,20 +80,11 @@
   flex-shrink: 0;
 }
 
-.step {
-  margin-left: auto;
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: var(--type-label);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .bar-actions {
   display: flex;
+  align-items: center;
   gap: var(--space-1);
-  margin-left: var(--space-2);
+  margin-left: auto;
   flex-shrink: 0;
 }
 
@@ -289,6 +296,42 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+}
+
+/* GG signature sits below Save at the right edge of the Settings column. */
+.settings-signature {
+  margin: 0;
+  align-self: flex-end;
+  font-family: "Creepster GG", cursive;
+  font-size: 32px;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Locked API log card follows the issue mock-up: lock heading, password, Cancel, Unlock. */
+.log-gate-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.log-gate-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.log-gate-head h2 {
+  margin: 0;
+  font-size: var(--type-title);
+  font-weight: 500;
+}
+
+.log-gate-head md-icon {
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 /* Single Diagnostics row: one action, 48px minimum, wrapping supporting text, no divider. */
@@ -1066,10 +1109,6 @@ md-dialog md-outlined-text-field {
     height: 16px;
   }
 
-  .step {
-    display: none;
-  }
-
   .bar-actions {
     margin-left: auto;
   }
@@ -1112,10 +1151,6 @@ md-dialog md-outlined-text-field {
     grid-template-columns: 1fr;
   }
 
-  .bar:has(#bar-back:not([hidden])) .step {
-    display: none;
-  }
-
   .booked-head {
     flex-wrap: wrap;
   }
@@ -1146,11 +1181,6 @@ md-dialog md-outlined-text-field {
   }
 }
 
-@media (min-width: 600px) {
-  .step {
-    margin-left: auto;
-  }
-}
 
 @media print {
   body * {

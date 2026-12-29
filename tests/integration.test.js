@@ -4,23 +4,102 @@ const assert = require("node:assert/strict");
 const BASE = process.env.QUIP_TEST_URL || "http://127.0.0.1:8090";
 
 var stateAttempt = { id: "" };
+var logCookie = "";
+
+/**
+ * Reads the Quip user password for the log gate from the environment.
+ * The value is never printed.
+ */
+function testUserPassword() {
+  return String(process.env.QUIP_TEST_USER_PASSWORD || "");
+}
 
 /**
  * Sends a JSON request to the running PocketBase test server.
- * TEMPORARY (issue 18): login is commented out, so these calls send no session token.
+ * TEMPORARY (issue 18): login is commented out, so these calls send no app session token.
+ * Log reads send the log unlock cookie when one is held.
  */
 function api(method, path, body) {
   var headers = { "Content-Type": "application/json" };
+  if (logCookie) {
+    headers.Cookie = logCookie;
+  }
   return fetch(BASE + path, {
     method: method,
     headers: headers,
     body: body ? JSON.stringify(body) : undefined,
   }).then(function (res) {
+    var setCookie = res.headers.get("set-cookie") || "";
+    if (setCookie.indexOf("quip_log=") === 0 || setCookie.indexOf("quip_log=") !== -1) {
+      logCookie = setCookie.split(";")[0];
+    }
     return res.json().catch(function () {
       return {};
     }).then(function (data) {
       return { status: res.status, data: data };
     });
+  });
+}
+
+/**
+ * Creates the PocketBase users record used by the log gate when it is missing.
+ * Superuser credentials come from the environment and are never logged.
+ */
+function ensureLogUser() {
+  var adminEmail = String(process.env.QUIP_TEST_ADMIN_EMAIL || "");
+  var adminPassword = String(process.env.QUIP_TEST_ADMIN_PASSWORD || "");
+  var userEmail = String(process.env.QUIP_TEST_USER_EMAIL || "quip-user@example.com");
+  var userPassword = testUserPassword();
+  if (!adminEmail || !adminPassword || !userPassword) {
+    throw new Error("Set QUIP_TEST_ADMIN_EMAIL, QUIP_TEST_ADMIN_PASSWORD, and QUIP_TEST_USER_PASSWORD for log-gate integration tests.");
+  }
+  return fetch(BASE + "/api/collections/_superusers/auth-with-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identity: adminEmail, password: adminPassword }),
+  }).then(function (res) {
+    return res.json().then(function (data) {
+      if (!res.ok) {
+        throw new Error("Superuser auth failed");
+      }
+      return data.token;
+    });
+  }).then(function (token) {
+    return fetch(BASE + "/api/collections/users/records?perPage=1", {
+      headers: { Authorization: token },
+    }).then(function (res) {
+      return res.json().then(function (data) {
+        if (data.items && data.items.length) {
+          return token;
+        }
+        return fetch(BASE + "/api/collections/users/records", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: token },
+          body: JSON.stringify({
+            email: userEmail,
+            password: userPassword,
+            passwordConfirm: userPassword,
+          }),
+        }).then(function (created) {
+          if (!created.ok) {
+            throw new Error("Could not create the log-gate user");
+          }
+          return token;
+        });
+      });
+    });
+  });
+}
+
+/**
+ * Unlocks the API log with the PocketBase user password.
+ */
+function unlockLog() {
+  return api("POST", "/api/quip/log/unlock", { password: testUserPassword() }).then(function (res) {
+    if (res.status !== 200) {
+      throw new Error("Log unlock failed");
+    }
+    return res;
   });
 }
 
@@ -96,6 +175,7 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, 
       if (!res.ok) {
         throw new Error("PocketBase is not running at " + BASE);
       }
+      return ensureLogUser();
     });
   });
 
@@ -121,6 +201,11 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, 
       return api("GET", "/api/quip/addresses");
     }).then(function (addresses) {
       assert.equal(addresses.status, 200);
+      return api("GET", "/api/quip/api-log");
+    }).then(function (locked) {
+      assert.equal(locked.status, 401);
+      return unlockLog();
+    }).then(function () {
       return api("GET", "/api/quip/api-log");
     }).then(function (log) {
       assert.equal(log.status, 200);
@@ -246,6 +331,36 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, 
   });
 
   /**
+   * Log endpoints stay 401 until the user password unlocks them. Lock ends the session.
+   */
+  it("locks log reads until the user password unlocks them", function () {
+    logCookie = "";
+    return api("POST", "/api/quip/log/lock", {}).then(function () {
+      logCookie = "";
+      return api("GET", "/api/quip/api-log");
+    }).then(function (locked) {
+      assert.equal(locked.status, 401);
+      return api("GET", "/api/quip/api-log/download");
+    }).then(function (download) {
+      assert.equal(download.status, 401);
+      return api("POST", "/api/quip/log/unlock", { password: "wrong-password" });
+    }).then(function (wrong) {
+      assert.equal(wrong.status, 401);
+      return unlockLog();
+    }).then(function () {
+      return api("GET", "/api/quip/api-log");
+    }).then(function (open) {
+      assert.equal(open.status, 200);
+      return api("POST", "/api/quip/log/lock", {});
+    }).then(function () {
+      logCookie = "";
+      return api("GET", "/api/quip/api-log");
+    }).then(function (relocked) {
+      assert.equal(relocked.status, 401);
+    });
+  });
+
+  /**
    * Replacing faketoken with another key returns the live-calls-disabled error.
    */
   it("blocks live Freightcom calls when a non-fake key is stored", function () {
@@ -254,11 +369,11 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, 
       return api("POST", "/api/quip/rates", sampleQuote());
     }).then(function (res) {
       assert.equal(res.status, 400);
-      assert.match(String(res.data.message || ""), /Live Freightcom calls are disabled until login returns/);
+      assert.match(String(res.data.message || ""), /Live shipping calls are disabled until login returns/);
       return api("GET", "/api/quip/payment-methods");
     }).then(function (pay) {
       assert.equal(pay.status, 400);
-      assert.match(String(pay.data.message || ""), /Live Freightcom calls are disabled until login returns/);
+      assert.match(String(pay.data.message || ""), /Live shipping calls are disabled until login returns/);
       return api("POST", "/api/quip/book", {
         quote: sampleQuote(),
         booking: { paymentMethodId: "pay", pickup: "drop", attemptId: "live-block-" + Date.now() },
@@ -266,7 +381,7 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, 
       });
     }).then(function (book) {
       assert.equal(book.status, 400);
-      assert.match(String(book.data.message || ""), /Live Freightcom calls are disabled until login returns/);
+      assert.match(String(book.data.message || ""), /Live shipping calls are disabled until login returns/);
     });
   });
 
@@ -282,6 +397,8 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, 
       return pollRates(started.data.request_id, 0);
     }).then(function (rates) {
       assert.equal(rates.data.done, true);
+      return unlockLog();
+    }).then(function () {
       return api("GET", "/api/quip/api-log?kind=rate");
     }).then(function (log) {
       assert.equal(log.status, 200);
