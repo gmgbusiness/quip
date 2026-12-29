@@ -225,52 +225,101 @@
       </div>
     </section>
 
-    <section class="screen" id="screen-booked" data-screen="booked" hidden>
+    <section class="screen booked-screen" id="screen-booked" data-screen="booked" hidden>
       <div class="progress-block" id="book-progress" hidden>
         <md-linear-progress indeterminate aria-label="Loading label"></md-linear-progress>
       </div>
-      <md-filled-card class="confirm">
-        <md-icon>check</md-icon>
-        <h1 class="md-typescale-headline-small" id="booked-title">Booking submitted</h1>
-        <p id="booked-ref">Waiting for the label…</p>
-        <p class="support" id="booked-pick"></p>
-      </md-filled-card>
+      <div class="booked-head">
+        <div class="booked-head-copy">
+          <h1 class="md-typescale-headline-small booked-title-row">
+            <md-icon id="booked-check" hidden aria-hidden="true">check</md-icon>
+            <span id="booked-title">Booking submitted</span>
+          </h1>
+          <p class="support" id="booked-support">Waiting for the label…</p>
+        </div>
+        <md-outlined-button id="new-shipment" type="button">New shipment</md-outlined-button>
+      </div>
       <!-- Saved-label reprint and the saved-setup tag are out of this build. -->
-      <div class="label-head">
-        <p class="group-label">Labels</p>
-        <div class="carousel">
-          <md-icon-button id="prev-label" aria-label="Previous label" type="button">
-            <md-icon>chevron_left</md-icon>
-          </md-icon-button>
-          <span id="label-pos">1 of 1</span>
-          <md-icon-button id="next-label" aria-label="Next label" type="button">
-            <md-icon>chevron_right</md-icon>
-          </md-icon-button>
+      <div class="booked-panel" id="booked-panel">
+        <div class="booked-toolbar">
+          <div class="booked-fields">
+            <div class="toolbar-field">
+              <p class="toolbar-label">Shipment</p>
+              <p class="toolbar-value" id="booked-ref"></p>
+            </div>
+            <div class="toolbar-field">
+              <p class="toolbar-label">Carrier</p>
+              <p class="toolbar-value" id="booked-carrier"></p>
+            </div>
+            <div class="toolbar-field">
+              <p class="toolbar-label" id="booked-pick-label">Pickup</p>
+              <p class="toolbar-value" id="booked-pick"></p>
+            </div>
+          </div>
+          <div class="booked-toolbar-actions">
+            <md-outlined-button id="bol" type="button" hidden>BOL</md-outlined-button>
+            <md-outlined-button id="customs-doc" type="button" hidden>Customs</md-outlined-button>
+            <md-filled-button class="print-expanded" id="print-label" type="button">Print label</md-filled-button>
+          </div>
+        </div>
+        <div class="booked-body">
+          <div class="booked-labels">
+            <div class="label-head">
+              <p class="group-label">Labels</p>
+              <p class="support" id="label-summary"></p>
+            </div>
+            <div class="label-table" role="table" aria-label="Labels to print">
+              <div class="label-table-head" role="row">
+                <span role="columnheader">Print</span>
+                <span role="columnheader">Box</span>
+                <span role="columnheader">Label</span>
+                <span role="columnheader">Status</span>
+                <span role="columnheader"><span class="sr">Preview</span></span>
+              </div>
+              <div id="label-rows"></div>
+            </div>
+          </div>
+          <div class="booked-preview-col">
+            <div class="label-head">
+              <p class="group-label">Label preview</p>
+              <div class="carousel">
+                <md-icon-button id="prev-label" aria-label="Previous label" type="button">
+                  <md-icon>chevron_left</md-icon>
+                </md-icon-button>
+                <span id="label-pos">1 of 1</span>
+                <md-icon-button id="next-label" aria-label="Next label" type="button">
+                  <md-icon>chevron_right</md-icon>
+                </md-icon-button>
+              </div>
+            </div>
+            <div class="label-preview" id="label-preview">
+              <canvas id="label-canvas" aria-label="4x6 carrier label preview"></canvas>
+              <iframe id="label-frame" title="4x6 carrier label print frame"></iframe>
+            </div>
+            <p class="support preview-note">4×6 · paper white in dark mode</p>
+          </div>
+        </div>
+        <div class="booked-footer">
+          <div class="copies-row">
+            <div class="stepper" role="group" aria-label="Copies">
+              <md-icon-button id="copies-minus" aria-label="Fewer copies" type="button">
+                <md-icon>remove</md-icon>
+              </md-icon-button>
+              <md-outlined-text-field class="qty" id="copies" label="Copies" value="1"></md-outlined-text-field>
+              <md-icon-button id="copies-plus" aria-label="More copies" type="button">
+                <md-icon>add</md-icon>
+              </md-icon-button>
+            </div>
+            <p class="support" id="copies-rule">Copies apply to each label.</p>
+            <md-filled-button class="print-compact" id="print-label-compact" type="button">Print label</md-filled-button>
+          </div>
+          <div class="booked-live" aria-live="polite">
+            <p class="support" id="print-note" hidden></p>
+            <p class="support" id="booked-resume" hidden>This booking is still processing. The shipment stays on this page after refresh.</p>
+            <p class="err" id="booked-err" hidden role="alert" aria-live="assertive"></p>
+          </div>
         </div>
       </div>
-      <md-chip-set id="box-chips" aria-label="Boxes to print"></md-chip-set>
-      <div class="label-preview" id="label-preview">
-        <canvas id="label-canvas" aria-label="4x6 carrier label preview"></canvas>
-        <iframe id="label-frame" title="4x6 carrier label print frame"></iframe>
-      </div>
-      <div class="row copies-row">
-        <div class="stepper" role="group" aria-label="Copies">
-          <md-icon-button id="copies-minus" aria-label="Fewer copies" type="button">
-            <md-icon>remove</md-icon>
-          </md-icon-button>
-          <md-outlined-text-field class="qty" id="copies" label="Copies" value="1"></md-outlined-text-field>
-          <md-icon-button id="copies-plus" aria-label="More copies" type="button">
-            <md-icon>add</md-icon>
-          </md-icon-button>
-        </div>
-        <md-filled-button id="print-label" type="button">Print label</md-filled-button>
-        <md-outlined-button id="bol" type="button" hidden>BOL</md-outlined-button>
-        <md-outlined-button id="customs-doc" type="button" hidden>Customs</md-outlined-button>
-      </div>
-      <p class="support" id="print-note" hidden></p>
-      <p class="support" id="booked-resume" hidden>This booking is still processing. The shipment stays on this page after refresh.</p>
-      <p class="err" id="booked-err" hidden role="alert"></p>
-      <md-outlined-button id="new-shipment" type="button">New shipment</md-outlined-button>
     </section>
 
     <section class="screen" id="screen-settings" data-screen="settings" hidden>
@@ -382,6 +431,7 @@
   <script src="/js/countries.js"></script>
   <script src="/js/address-parse.js"></script>
   <script src="/js/form-validate.js"></script>
+  <script src="/js/booked-panel.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

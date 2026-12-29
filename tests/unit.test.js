@@ -12,6 +12,7 @@ const places = require("../pb_hooks/lib/places.js");
 const apilog = require("../pb_hooks/lib/apilog.js");
 const addressParse = require("../pb_public/js/address-parse.js");
 const formValidate = require("../pb_public/js/form-validate.js");
+const bookedPanel = require("../pb_public/js/booked-panel.js");
 
 /**
  * Dummy 2FA accepts any six digits and rejects other strings.
@@ -1247,5 +1248,73 @@ describe("form validation helpers", function () {
     assert.deepEqual(formValidate.filterCountries(pairs, "can"), [["CA", "Canada"]]);
     assert.deepEqual(formValidate.filterCountries(pairs, "us"), [["US", "United States"]]);
     assert.equal(formValidate.countryByQuery(pairs, "Canada")[0], "CA");
+  });
+});
+
+/**
+ * Booked-page helpers for pickup text, copies rule, and label-row names.
+ */
+describe("booked panel helpers", function () {
+  /**
+   * Pickup toolbar text uses an en dash between ready and closing times.
+   */
+  it("formats pickup hours with an en dash", function () {
+    assert.equal(bookedPanel.pickupFieldValue({ pickup: "pickup", readyTime: "14h", closingTime: "17h" }), "14h–17h");
+  });
+  /**
+   * Drop-off booking uses the Drop-off label instead of pickup hours.
+   */
+  it("labels a drop-off booking", function () {
+    assert.equal(bookedPanel.pickupFieldValue({ pickup: "drop" }), "Drop-off");
+  });
+  /**
+   * Header supporting text joins reference, carrier, and pickup without inventing fields.
+   */
+  it("builds the booked supporting line from payload fields", function () {
+    assert.equal(
+      bookedPanel.supportLine("FC-FIXTURE-0042", "Canpar Ground", { pickup: "pickup", readyTime: "14h", closingTime: "17h" }),
+      "FC-FIXTURE-0042 · Canpar Ground · Pickup 14h–17h"
+    );
+  });
+  /**
+   * All boxes selected keeps the copies-per-label rule.
+   */
+  it("uses copies when every box is selected", function () {
+    assert.equal(bookedPanel.allSelected([true, true, true]), true);
+    assert.equal(bookedPanel.printCopyCount([true, true, true], "3"), 3);
+    assert.equal(bookedPanel.copiesRuleText([true, true, true]), "Copies apply to each label.");
+    assert.equal(bookedPanel.labelSummary([true, true, true]), "3 boxes · all selected");
+  });
+  /**
+   * A subset prints one copy of each selected box and ignores the copies field.
+   */
+  it("prints one copy each when a subset is selected", function () {
+    assert.equal(bookedPanel.allSelected([true, false, true]), false);
+    assert.equal(bookedPanel.printCopyCount([true, false, true], "4"), 1);
+    assert.deepEqual(bookedPanel.selectedIndexes([true, false, true]), [0, 2]);
+    assert.equal(bookedPanel.copiesRuleText([true, false, true]), "A subset prints one copy of each selected box.");
+    assert.equal(bookedPanel.labelSummary([true, false, true]), "3 boxes · 2 selected");
+  });
+  /**
+   * An empty print selection is reported so Print can still block it.
+   */
+  it("reports an empty print selection", function () {
+    assert.equal(bookedPanel.selectedCount([false, false]), 0);
+    assert.equal(bookedPanel.copiesRuleText([false, false]), "Select at least one box to print.");
+  });
+  /**
+   * Row names include box number plus print and preview state.
+   */
+  it("names a label row with print and preview state", function () {
+    assert.equal(bookedPanel.labelStatus(true), "Previewing");
+    assert.equal(bookedPanel.labelStatus(false), "Ready");
+    assert.equal(
+      bookedPanel.labelRowName(0, true, true),
+      "Box 1, Label 1, Previewing, selected for print"
+    );
+    assert.equal(
+      bookedPanel.labelRowName(1, false, false),
+      "Box 2, Label 2, Ready, not selected for print"
+    );
   });
 });

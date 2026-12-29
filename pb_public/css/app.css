@@ -101,7 +101,8 @@
 .nav-item:focus-visible,
 .segmented button:focus-visible,
 .rate:focus-visible,
-.combo-option:focus-visible {
+.combo-option:focus-visible,
+.label-row:focus-visible {
   outline: 2px solid var(--primary-ink);
   outline-offset: 2px;
 }
@@ -184,6 +185,11 @@ main {
 
 /* Log view only. Issue #5 owns shared layout and the app bar. */
 .screen.log-screen {
+  max-width: 960px;
+}
+
+/* Booked work panel is wider than the 720px form column so rows and preview sit side by side. */
+.screen.booked-screen {
   max-width: 960px;
 }
 
@@ -548,21 +554,106 @@ md-filled-card {
   align-items: center;
 }
 
-.confirm {
-  text-align: center;
-}
-
-.confirm md-icon {
-  color: var(--primary-ink);
-  --md-icon-size: 32px;
-}
-
 .progress-block {
   margin: 0 0 var(--space-3);
 }
 
 .progress-block md-linear-progress {
   width: 100%;
+}
+
+.booked-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.booked-head-copy {
+  min-width: 0;
+}
+
+.booked-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.booked-title-row md-icon {
+  color: var(--primary-ink);
+  --md-icon-size: 24px;
+}
+
+.booked-head .support {
+  margin-bottom: 0;
+}
+
+.booked-head md-outlined-button {
+  flex-shrink: 0;
+}
+
+.booked-panel {
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+}
+
+.booked-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.booked-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-5);
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.toolbar-field {
+  min-width: 0;
+}
+
+.toolbar-label {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-support);
+  font-weight: 500;
+}
+
+.toolbar-value {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: 500;
+}
+
+.booked-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.booked-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 288px);
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.booked-labels,
+.booked-preview-col {
+  min-width: 0;
 }
 
 .label-head,
@@ -574,27 +665,93 @@ md-filled-card {
   gap: var(--space-2);
 }
 
-.copies-row {
-  flex-wrap: wrap;
-}
-
-.copies-row md-outlined-text-field.qty {
-  margin-bottom: 0;
-  width: 96px;
-}
-
 .label-head {
   justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.label-head .group-label {
+  margin: 0;
+}
+
+.label-head .support {
+  margin: 0;
+}
+
+.label-table {
+  min-width: 0;
+}
+
+.label-table-head,
+.label-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) 28px;
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+.label-table-head {
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-support);
+  font-weight: 500;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.label-row {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.label-row.previewing {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.label-row:focus-visible,
+.booked-toolbar-actions md-filled-button:focus-visible,
+.booked-toolbar-actions md-outlined-button:focus-visible,
+.booked-head md-outlined-button:focus-visible,
+.print-compact:focus-visible {
+  outline: 2px solid var(--primary-ink);
+  outline-offset: 2px;
+}
+
+.label-row md-checkbox {
+  justify-self: start;
+}
+
+.label-status {
+  font-weight: 500;
+}
+
+.label-chevron {
+  justify-self: end;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.label-row.previewing .label-chevron {
+  color: inherit;
 }
 
 .label-preview {
   width: min(100%, 288px);
   aspect-ratio: 2 / 3;
-  margin: var(--space-3) auto;
+  margin: 0 auto;
   background: var(--label-paper);
   color: var(--label-ink);
   border: 1px solid var(--md-sys-color-outline);
   padding: var(--space-4);
+  position: relative;
 }
 
 .label-preview canvas {
@@ -610,8 +767,36 @@ md-filled-card {
   opacity: 0;
 }
 
-.label-preview {
-  position: relative;
+.preview-note {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+}
+
+.booked-footer {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.copies-row {
+  flex-wrap: wrap;
+}
+
+.copies-row md-outlined-text-field.qty {
+  margin-bottom: 0;
+  width: 96px;
+}
+
+.copies-row .support {
+  margin: 0;
+}
+
+.print-compact {
+  display: none !important;
+}
+
+.booked-live .support,
+.booked-live .err {
+  margin: var(--space-2) 0 0;
 }
 
 .err {
@@ -719,6 +904,51 @@ md-dialog md-outlined-text-field {
 
   .bar:has(#bar-back:not([hidden])) .step {
     display: none;
+  }
+
+  .booked-head {
+    flex-wrap: wrap;
+  }
+
+  .booked-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .booked-toolbar-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .print-expanded {
+    display: none !important;
+  }
+
+  .print-compact {
+    display: inline-flex !important;
+    margin-left: auto;
+  }
+
+  .booked-body {
+    grid-template-columns: 1fr;
+  }
+
+  .booked-footer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--nav-height);
+    z-index: 4;
+    padding: var(--space-3) var(--layout-margin);
+    border-top: 1px solid var(--md-sys-color-outline-variant);
+    background: var(--md-sys-color-surface);
+  }
+
+  .screen.booked-screen {
+    padding-bottom: calc(var(--nav-height) + 120px);
   }
 }
 
