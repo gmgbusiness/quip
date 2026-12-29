@@ -33,7 +33,7 @@ After first deploy, verify persistence by creating data, redeploying, and confir
 
 ## Settings
 
-Appearance is Dark, Light, or System. The choice is stored in this browser under `quip-theme`, applies immediately, and is not saved to PocketBase. System follows the operating system.
+The app is light mode only. A leftover `quip-theme` value in this browser is ignored and cleared. Settings has no Appearance control.
 
 Freightcom and Google Places keys are entered in Settings, stored in PocketBase, and read only on the server. After entry they are shown masked. With no Freightcom key, rates and booking stay disabled and point to Settings. With no Places key, destination and ship-from entry are plain text.
 

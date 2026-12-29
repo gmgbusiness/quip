@@ -31,29 +31,13 @@
 .bar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-2);
+  height: var(--bar-height);
   min-height: var(--bar-height);
-  padding: 8px var(--layout-margin);
+  padding: 0 var(--layout-margin);
   background: var(--md-sys-color-surface);
   color: var(--md-sys-color-on-surface);
-}
-
-/* Logotype plus tagline. The tagline is subtitle type under the wordmark. */
-.brand-block {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  flex: 0 0 auto;
-  min-width: 0;
-}
-
-.tagline {
-  margin: 0;
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: var(--type-support);
-  line-height: 1.3;
-  white-space: nowrap;
 }
 
 .bar.scrolled {
@@ -298,16 +282,66 @@ main {
   gap: var(--space-1);
 }
 
-/* GG signature sits below Save at the right edge of the Settings column. */
+/* Save row spans the window so GG can sit at the page edge, parallel to Save. */
+.settings-save-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: 100vw;
+  margin-left: calc(50% - 50vw);
+  padding-inline: var(--layout-margin);
+  min-height: var(--touch);
+}
+
+/* Save stays at the centred content-column right edge. GG does not shift this box. */
+.settings-save-inner {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+}
+
+/* GG is out of flow at the far right, vertically centred with Save. */
 .settings-signature {
+  position: absolute;
+  right: var(--layout-margin);
+  top: 50%;
+  transform: translateY(-50%);
   margin: 0;
-  align-self: flex-end;
   font-family: "Creepster GG", cursive;
   font-size: 32px;
   line-height: 1;
   color: var(--md-sys-color-on-surface-variant);
   pointer-events: none;
   user-select: none;
+}
+
+/*
+ * Compact and mid widths have little or no gutter beside the content column.
+ * GG stays on the Save row at the far right, shrinks before wrapping, and
+ * yields space so it does not overlap Save. Save keeps priority.
+ */
+@media (max-width: 840px) {
+  .settings-save-row {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+
+  .settings-save-inner {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  .settings-signature {
+    position: static;
+    transform: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: clamp(16px, 4.5vw, 28px);
+  }
 }
 
 /* Locked API log card follows the issue mock-up: lock heading, password, Cancel, Unlock. */
@@ -559,12 +593,6 @@ md-chip-set {
   font-size: 18px;
   width: 18px;
   height: 18px;
-}
-
-/* Appearance segments keep 48px targets. Other Settings groups are unchanged. */
-.segmented.appearance button {
-  min-height: var(--touch);
-  min-width: var(--touch);
 }
 
 .combo {
