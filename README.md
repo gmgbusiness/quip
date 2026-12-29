@@ -45,6 +45,12 @@ The API log records every outbound Freightcom and Places call: timestamp, enviro
 
 Retention is capped at 500 entries or 2 MB, whichever binds first. Oldest entries are dropped so the volume cannot grow without limit. Diagnostic logging is retried and never fails a rate, book, or poll.
 
+## Visitors
+
+Quip counts app page loads in PocketBase. The browser calls `POST /api/quip/visit` once on boot and ignores failure. Each stored row keeps a timestamp and a SHA-256 hash of a server-side salt, IP, and user-agent. Raw IP and raw user-agent are never stored. Obvious bot user-agents, and a missing user-agent, are excluded. Daily unique visitors are distinct hashes per America/Toronto calendar day. Counts are approximate.
+
+Raw visit rows are pruned after 90 days. Daily aggregates are kept. Settings Diagnostics shows a Visitors row under API log. Counts use the same user-password gate as the API log and are not public. Leaving Log or Visitors drops the unlock, so Settings shows that the count is locked until that gate is opened again.
+
 ## Tests
 
 ```bash

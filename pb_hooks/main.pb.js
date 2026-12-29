@@ -588,6 +588,41 @@ routerAdd("GET", "/api/quip/api-log", (e) => {
 } /*, $apis.requireAuth("users") */);
 
 /**
+ * Records one app page-load visit. The browser calls this once on boot and ignores failure.
+ * Raw IP and raw user-agent are hashed with a server-side salt and never stored.
+ * Obvious bot user-agents are excluded. This route sets no cookie.
+ * TEMPORARY (issue 18): login is commented out. Counting stays fire-and-forget.
+ */
+routerAdd("POST", "/api/quip/visit", (e) => {
+  var visitors = require(__hooks + "/lib/visitors.js");
+  var loggate = require(__hooks + "/lib/loggate.js");
+  try {
+    var result = visitors.recordVisit(
+      e.app,
+      visitors.requestIp(e) || loggate.clientKey(e),
+      visitors.requestUserAgent(e)
+    );
+    return e.json(200, { ok: true, counted: !!result.counted });
+  } catch (err) {
+    // Counting must never break page load, rate, or booking.
+    return e.json(200, { ok: false, counted: false });
+  }
+});
+
+/**
+ * Returns approximate visitor counts for Settings Diagnostics.
+ * Requires a live log unlock session. Counts are not public.
+ * TEMPORARY (issue 18): requireAuth and requireVerified stay commented out until login returns.
+ * When login returns later, an authenticated session may satisfy the gate.
+ */
+routerAdd("GET", "/api/quip/visitors", (e) => {
+  var loggate = require(__hooks + "/lib/loggate.js");
+  loggate.requireSession(e);
+  var visitors = require(__hooks + "/lib/visitors.js");
+  return e.json(200, visitors.summary(e.app));
+} /*, $apis.requireAuth("users") */);
+
+/**
  * Downloads the raw diagnostic JSONL log.
  * Requires a live log unlock session. Client-side hiding is not enough.
  * TEMPORARY (issue 18): requireAuth and requireVerified stay commented out until login returns.

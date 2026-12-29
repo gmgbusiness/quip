@@ -16,6 +16,7 @@ const bookedPanel = require("../pb_public/js/booked-panel.js");
 const boxes = require("../pb_public/js/boxes.js");
 const theme = require("../pb_public/js/theme.js");
 const loggate = require("../pb_hooks/lib/loggate.js");
+const visitors = require("../pb_hooks/lib/visitors.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2257,8 +2258,8 @@ describe("API log in Settings", function () {
    */
   it("keeps Settings selected on Log and returns Back to Settings", function () {
     var js = readPublic("js/app.js");
-    assert.match(js, /if \(name === "log" \|\| name === "settings"\) \{\s*return "settings";/);
-    assert.match(js, /setHidden\("bar-back", name !== "customs" && name !== "rates" && name !== "booking" && name !== "log"\)/);
+    assert.match(js, /if \(name === "log" \|\| name === "visitors" \|\| name === "settings"\) \{\s*return "settings";/);
+    assert.match(js, /setHidden\("bar-back", name !== "customs" && name !== "rates" && name !== "booking" && name !== "log" && name !== "visitors"\)/);
     assert.match(js, /function returnFromLogToSettings\(\) \{\s*state\.restoreSettingsView = true;\s*showScreen\("settings"\);/);
     assert.match(js, /if \(state\.screen === "log"\) \{\s*returnFromLogToSettings\(\);/);
     assert.match(js, /if \(state\.screen === "log"\) \{\s*returnFromLogToSettings\(\);\s*return;/);
@@ -2456,5 +2457,235 @@ describe("issue 40 batch", function () {
     assert.throws(function () {
       loggate.requireSession(fakeEvent({}));
     }, /locked/);
+  });
+});
+
+/**
+ * Issue 41: PocketBase visitor counting, hashed identity, gated Diagnostics row.
+ */
+describe("issue 41 visitors", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * Builds an in-memory PocketBase-like app for visit storage tests.
+   */
+  function memoryApp() {
+    var seq = 1;
+    var tables = {
+      settings: [],
+      visits: [],
+      visitDays: [],
+    };
+    /**
+     * Wraps a stored row so get/set match PocketBase records.
+     */
+    function wrap(collection, row) {
+      return {
+        id: row.id,
+        collection: collection,
+        data: row.data,
+        get: function (name) {
+          return row.data[name];
+        },
+        set: function (name, value) {
+          row.data[name] = value;
+        },
+      };
+    }
+    var settingsRow = { id: "settings1", data: { visitorSalt: "" } };
+    tables.settings.push(settingsRow);
+    return {
+      tables: tables,
+      /**
+       * Returns a dummy collection handle for the named table.
+       */
+      findCollectionByNameOrId: function (name) {
+        if (!tables[name]) {
+          throw new Error("missing collection " + name);
+        }
+        return { name: name };
+      },
+      /**
+       * Creates an unsaved record in the named table.
+       */
+      createRecord: function (name) {
+        var row = { id: "", data: {} };
+        return wrap(name, row);
+      },
+      /**
+       * Inserts or updates a wrapped record.
+       */
+      save: function (record) {
+        var name = record.collection;
+        if (!record.id) {
+          record.id = name + "-" + seq;
+          seq += 1;
+          tables[name].push({ id: record.id, data: record.data });
+        }
+      },
+      /**
+       * Removes one stored record.
+       */
+      delete: function (record) {
+        var name = record.collection;
+        tables[name] = tables[name].filter(function (row) {
+          return row.id !== record.id;
+        });
+      },
+      /**
+       * Filters stored rows. Visit tests only need unfiltered lists and day equality.
+       */
+      findRecordsByFilter: function (name, filter, sort, limit, offset, params) {
+        var rows = (tables[name] || []).map(function (row) {
+          return wrap(name, row);
+        });
+        if (params && params.day) {
+          rows = rows.filter(function (record) {
+            return record.get("day") === params.day;
+          });
+        }
+        var start = offset || 0;
+        var size = limit || rows.length;
+        return rows.slice(start, start + size);
+      },
+    };
+  }
+
+  /**
+   * Two loads with the same hash on one Toronto day add two visits and one unique.
+   */
+  it("counts two same-day loads as two visits and one unique", function () {
+    visitors.resetForTests();
+    var app = memoryApp();
+    var noon = Date.UTC(2026, 11, 29, 17, 0, 0);
+    visitors.recordVisit(app, "203.0.113.10", "Mozilla/5.0 QuipTest", noon);
+    visitors.recordVisit(app, "203.0.113.10", "Mozilla/5.0 QuipTest", noon + 1000);
+    var counts = visitors.summary(app, noon + 2000);
+    assert.equal(counts.todayVisits, 2);
+    assert.equal(counts.todayUnique, 1);
+    assert.equal(counts.last7Unique, 1);
+  });
+
+  /**
+   * A different user-agent on the same day adds one more unique visitor.
+   */
+  it("counts a different user-agent as another unique visitor", function () {
+    visitors.resetForTests();
+    var app = memoryApp();
+    var noon = Date.UTC(2026, 11, 29, 17, 0, 0);
+    visitors.recordVisit(app, "203.0.113.10", "Mozilla/5.0 QuipTest", noon);
+    visitors.recordVisit(app, "203.0.113.10", "Mozilla/5.0 OtherBrowser", noon + 1000);
+    var counts = visitors.summary(app, noon + 2000);
+    assert.equal(counts.todayVisits, 2);
+    assert.equal(counts.todayUnique, 2);
+  });
+
+  /**
+   * Stored visit rows keep a timestamp and hash only.
+   */
+  it("stores a hash and never the raw IP or user-agent", function () {
+    visitors.resetForTests();
+    var app = memoryApp();
+    var noon = Date.UTC(2026, 11, 29, 17, 0, 0);
+    visitors.recordVisit(app, "203.0.113.10", "Mozilla/5.0 QuipTest", noon);
+    assert.equal(app.tables.visits.length, 1);
+    var row = app.tables.visits[0].data;
+    assert.equal(typeof row.hash, "string");
+    assert.equal(row.hash.length, 64);
+    assert.equal(row.ip, undefined);
+    assert.equal(row.userAgent, undefined);
+    assert.equal(JSON.stringify(row).indexOf("203.0.113.10"), -1);
+    assert.equal(JSON.stringify(row).indexOf("Mozilla/5.0 QuipTest"), -1);
+    assert.equal(row.hash, visitors.visitHash(app.tables.settings[0].data.visitorSalt, "203.0.113.10", "Mozilla/5.0 QuipTest"));
+  });
+
+  /**
+   * Obvious bot user-agents and a missing user-agent are excluded and not stored.
+   */
+  it("excludes obvious bot user-agents from stored visits", function () {
+    visitors.resetForTests();
+    var app = memoryApp();
+    var noon = Date.UTC(2026, 11, 29, 17, 0, 0);
+    assert.equal(visitors.isBotUserAgent("Mozilla/5.0 (compatible; Googlebot/2.1)"), true);
+    assert.equal(visitors.isBotUserAgent("curl/8.5.0"), true);
+    assert.equal(visitors.isBotUserAgent(""), true);
+    assert.equal(visitors.isBotUserAgent("Mozilla/5.0 QuipTest"), false);
+    var bot = visitors.recordVisit(app, "203.0.113.10", "Googlebot/2.1", noon);
+    var blank = visitors.recordVisit(app, "203.0.113.10", "", noon);
+    assert.equal(bot.counted, false);
+    assert.equal(blank.counted, false);
+    assert.equal(app.tables.visits.length, 0);
+    visitors.recordVisit(app, "203.0.113.10", "Mozilla/5.0 QuipTest", noon);
+    assert.equal(visitors.summary(app, noon).todayVisits, 1);
+  });
+
+  /**
+   * Calendar days follow America/Toronto, including the UTC date boundary.
+   */
+  it("assigns visits to the America/Toronto calendar day", function () {
+    assert.equal(visitors.torontoDay(Date.UTC(2026, 11, 29, 4, 30, 0)), "2026-12-28");
+    assert.equal(visitors.torontoDay(Date.UTC(2026, 11, 29, 5, 0, 0)), "2026-12-29");
+    assert.equal(visitors.torontoDay(Date.UTC(2026, 6, 1, 3, 30, 0)), "2026-06-30");
+    assert.equal(visitors.torontoDay(Date.UTC(2026, 6, 1, 4, 0, 0)), "2026-07-01");
+  });
+
+  /**
+   * Raw rows older than 90 days are pruned. Daily aggregates stay.
+   */
+  it("prunes raw visit rows after 90 days and keeps daily aggregates", function () {
+    visitors.resetForTests();
+    var app = memoryApp();
+    var old = Date.UTC(2026, 8, 1, 16, 0, 0);
+    var later = old + visitors.RETENTION_MS + 24 * 60 * 60 * 1000;
+    visitors.recordVisit(app, "203.0.113.10", "Mozilla/5.0 QuipTest", old);
+    assert.equal(app.tables.visits.length, 1);
+    var day = visitors.torontoDay(old);
+    visitors.pruneOldVisits(app, later);
+    assert.equal(app.tables.visits.length, 0);
+    var kept = app.tables.visitDays.filter(function (row) {
+      return row.data.day === day;
+    });
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].data.visits, 1);
+    assert.equal(kept[0].data.unique, 1);
+    assert.equal(visitors.summary(app, later).totalVisits, 1);
+  });
+
+  /**
+   * Settings Diagnostics places Visitors under API log with the locked supporting text.
+   */
+  it("adds a Visitors row under API log in Diagnostics", function () {
+    var html = readPublic("index.html");
+    var settings = html.slice(html.indexOf('id="screen-settings"'), html.indexOf('id="screen-log"'));
+    assert.ok(settings.indexOf('id="open-api-log"') < settings.indexOf('id="open-visitors"'));
+    assert.match(settings, />Visitors</);
+    assert.match(settings, /id="visitors-support"/);
+    assert.match(settings, /Count is locked. Unlock with the same password as the API log./);
+    assert.match(html, /id="screen-visitors"/);
+    assert.match(html, /same password as the API log/);
+    assert.doesNotMatch(html, /visitor-cookie|quip_visit/);
+  });
+
+  /**
+   * Boot records a visit without awaiting it. Settings loads counts and survives failure.
+   */
+  it("records visits on boot and loads gated counts with Settings", function () {
+    var js = readPublic("js/app.js");
+    var hooks = fs.readFileSync(path.join(__dirname, "../pb_hooks/main.pb.js"), "utf8");
+    assert.match(js, /function recordVisit\(\) \{\s*fetch\("\/api\/quip\/visit"/);
+    assert.match(js, /function afterVerified\(\) \{\s*recordVisit\(\);/);
+    assert.match(js, /loadVisitorsRow\(\)/);
+    assert.match(js, /Count unavailable/);
+    assert.match(js, /Today " \+ todayUnique \+ " unique · " \+ todayVisits \+ " visits · last 7 days " \+ last7Unique \+ " unique. Approximate./);
+    assert.match(js, /\/api\/quip\/log\/unlock/);
+    assert.match(hooks, /POST", "\/api\/quip\/visit"/);
+    assert.match(hooks, /GET", "\/api\/quip\/visitors"/);
+    assert.match(hooks, /loggate.requireSession\(e\);\s*var visitors = require\(__hooks \+ "\/lib\/visitors.js"\)/);
+    assert.doesNotMatch(js, /document.cookie.*visit/);
   });
 });

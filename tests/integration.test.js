@@ -18,11 +18,17 @@ function testUserPassword() {
  * Sends a JSON request to the running PocketBase test server.
  * TEMPORARY (issue 18): login is commented out, so these calls send no app session token.
  * Log reads send the log unlock cookie when one is held.
+ * extraHeaders can set User-Agent for visitor counting checks.
  */
-function api(method, path, body) {
+function api(method, path, body, extraHeaders) {
   var headers = { "Content-Type": "application/json" };
   if (logCookie) {
     headers.Cookie = logCookie;
+  }
+  if (extraHeaders) {
+    Object.keys(extraHeaders).forEach(function (name) {
+      headers[name] = extraHeaders[name];
+    });
   }
   return fetch(BASE + path, {
     method: method,
@@ -204,6 +210,9 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, 
       return api("GET", "/api/quip/api-log");
     }).then(function (locked) {
       assert.equal(locked.status, 401);
+      return api("GET", "/api/quip/visitors");
+    }).then(function (visitorsLocked) {
+      assert.equal(visitorsLocked.status, 401);
       return unlockLog();
     }).then(function () {
       return api("GET", "/api/quip/api-log");
@@ -357,6 +366,96 @@ describe("Quip API paths", { skip: process.env.QUIP_SKIP_INTEGRATION === "1" }, 
       return api("GET", "/api/quip/api-log");
     }).then(function (relocked) {
       assert.equal(relocked.status, 401);
+    });
+  });
+
+  /**
+   * Two same-day loads add two visits and one unique. A second user-agent adds one unique.
+   * Bot user-agents are excluded. Visitor reads stay locked until the log password unlocks them.
+   */
+  it("counts visits, hides raw identity, excludes bots, and gates visitor reads", function () {
+    var stamp = String(Date.now());
+    var human = { "User-Agent": "Mozilla/5.0 QuipIntegration/" + stamp };
+    var other = { "User-Agent": "Mozilla/5.0 QuipOther/" + stamp };
+    var bot = { "User-Agent": "Googlebot/2.1" };
+    logCookie = "";
+    return api("POST", "/api/quip/log/lock", {}).then(function () {
+      logCookie = "";
+      return api("GET", "/api/quip/visitors");
+    }).then(function (locked) {
+      assert.equal(locked.status, 401);
+      return unlockLog();
+    }).then(function () {
+      return api("GET", "/api/quip/visitors");
+    }).then(function (before) {
+      assert.equal(before.status, 200);
+      var startVisits = before.data.todayVisits || 0;
+      var startUnique = before.data.todayUnique || 0;
+      return api("POST", "/api/quip/visit", {}, human).then(function (first) {
+        assert.equal(first.status, 200);
+        assert.equal(first.data.counted, true);
+        return api("POST", "/api/quip/visit", {}, human);
+      }).then(function (second) {
+        assert.equal(second.data.counted, true);
+        return api("GET", "/api/quip/visitors");
+      }).then(function (afterSame) {
+        assert.equal(afterSame.data.todayVisits, startVisits + 2);
+        assert.equal(afterSame.data.todayUnique, startUnique + 1);
+        return api("POST", "/api/quip/visit", {}, other);
+      }).then(function () {
+        return api("GET", "/api/quip/visitors");
+      }).then(function (afterOther) {
+        assert.equal(afterOther.data.todayUnique, startUnique + 2);
+        return api("POST", "/api/quip/visit", {}, bot);
+      }).then(function (botVisit) {
+        assert.equal(botVisit.data.counted, false);
+        return api("GET", "/api/quip/visitors");
+      }).then(function (afterBot) {
+        assert.equal(afterBot.data.todayVisits, startVisits + 3);
+        assert.equal(afterBot.data.todayUnique, startUnique + 2);
+      });
+    });
+  });
+
+  /**
+   * Superuser inspection shows hash-only visit rows. Collection APIs stay denied to the browser.
+   */
+  it("stores visit hashes without raw IP or user-agent", function () {
+    var adminEmail = String(process.env.QUIP_TEST_ADMIN_EMAIL || "");
+    var adminPassword = String(process.env.QUIP_TEST_ADMIN_PASSWORD || "");
+    return api("POST", "/api/quip/visit", {}, { "User-Agent": "Mozilla/5.0 QuipHashCheck" }).then(function (visit) {
+      assert.equal(visit.status, 200);
+      return fetch(BASE + "/api/collections/_superusers/auth-with-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identity: adminEmail, password: adminPassword }),
+      });
+    }).then(function (res) {
+      return res.json().then(function (data) {
+        assert.equal(res.ok, true);
+        return data.token;
+      });
+    }).then(function (token) {
+      return fetch(BASE + "/api/collections/visits/records?perPage=50&sort=-at", {
+        headers: { Authorization: token },
+      }).then(function (res) {
+        return res.json().then(function (data) {
+          assert.equal(res.ok, true);
+          assert.ok(data.items && data.items.length);
+          data.items.forEach(function (row) {
+            assert.equal(typeof row.hash, "string");
+            assert.equal(row.hash.length, 64);
+            assert.equal(row.ip, undefined);
+            assert.equal(row.userAgent, undefined);
+            var encoded = JSON.stringify(row);
+            assert.equal(encoded.indexOf("QuipHashCheck"), -1);
+          });
+        });
+      });
+    }).then(function () {
+      return api("GET", "/api/collections/visits/records");
+    }).then(function (denied) {
+      assert.ok(denied.status === 401 || denied.status === 403 || denied.status === 404);
     });
   });
 
