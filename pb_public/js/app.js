@@ -58,6 +58,73 @@ function $all(selector, root) {
 }
 
 /**
+ * Known two-letter Canadian province and US state codes.
+ * Used to strip a Places or autofill city written as "City, XX".
+ */
+var CITY_REGION_CODES = {
+  NL: true, PE: true, NS: true, NB: true, QC: true, ON: true, MB: true, SK: true,
+  AB: true, BC: true, YT: true, NT: true, NU: true,
+  AL: true, AK: true, AZ: true, AR: true, CA: true, CO: true, CT: true, DE: true,
+  DC: true, FL: true, GA: true, HI: true, ID: true, IL: true, IN: true, IA: true,
+  KS: true, KY: true, LA: true, ME: true, MD: true, MA: true, MI: true, MN: true,
+  MS: true, MO: true, MT: true, NE: true, NV: true, NH: true, NJ: true, NM: true,
+  NY: true, NC: true, ND: true, OH: true, OK: true, OR: true, PA: true, RI: true,
+  SC: true, SD: true, TN: true, TX: true, UT: true, VT: true, VA: true, WA: true,
+  WV: true, WI: true, WY: true,
+};
+
+/**
+ * Maps a Places or autofill city into the city field.
+ * "Montreal, QC" becomes city Montreal and region QC. A plain city is trimmed only.
+ */
+function cityFromPlacesOrAutofill(value) {
+  var trimmed = String(value == null ? "" : value).trim();
+  var match = trimmed.match(/^(.*),\s*([A-Za-z]{2})\s*$/);
+  if (!match) {
+    return { city: trimmed, region: "" };
+  }
+  var head = String(match[1] || "").trim();
+  var code = match[2].toUpperCase();
+  if (!head || !CITY_REGION_CODES[code]) {
+    return { city: trimmed, region: "" };
+  }
+  return { city: head, region: code };
+}
+
+/**
+ * Writes a cleaned Places or autofill city, and fills province when that field is empty.
+ */
+function applyCityFromPlacesOrAutofill(cityField, provinceField) {
+  if (!cityField) {
+    return;
+  }
+  var mapped = cityFromPlacesOrAutofill(cityField.value);
+  if (String(cityField.value || "") !== mapped.city) {
+    cityField.value = mapped.city;
+  }
+  if (mapped.region && provinceField && !String(provinceField.value || "").trim()) {
+    provinceField.value = mapped.region;
+  }
+}
+
+/**
+ * Binds change and focusout so browser autofill cannot leave "City, XX" in the city field.
+ */
+function bindCityAutofillClean(cityField, provinceField) {
+  if (!cityField) {
+    return;
+  }
+  /**
+   * Cleans the city field after autofill or after the user leaves it.
+   */
+  function clean() {
+    applyCityFromPlacesOrAutofill(cityField, provinceField);
+  }
+  cityField.addEventListener("change", clean);
+  cityField.addEventListener("focusout", clean);
+}
+
+/**
  * Reads a Material text field, select, or native input value.
  */
 function fieldValue(id) {
@@ -824,6 +891,7 @@ function renderAddressForm(containerId, address) {
     });
   }
   bindShipFromParse(containerId);
+  bindCityAutofillClean(root.querySelector("[data-addr='city']"), root.querySelector("[data-addr='province']"));
   reserveRowSupportingText(root);
 }
 
@@ -2085,8 +2153,9 @@ function chooseFromPlace(containerId, placeId) {
       return;
     }
     setAddrField(root, "street", data.street || data.formatted || "");
-    setAddrField(root, "city", data.city || "");
-    setAddrField(root, "province", data.province || "");
+    var fromCity = cityFromPlacesOrAutofill(data.city || "");
+    setAddrField(root, "city", fromCity.city);
+    setAddrField(root, "province", data.province || fromCity.region || "");
     setAddrField(root, "postalCode", data.postalCode || "");
     setAddrField(root, "country", data.country || "CA");
     if (data.unit) {
@@ -2144,8 +2213,9 @@ function choosePlace(placeId) {
     }
     showError("places-err", "");
     setFieldValue("to-address", data.street || data.formatted || fieldValue("to-address"));
-    setFieldValue("to-city", data.city || "");
-    setFieldValue("to-province", data.province || "");
+    var destCity = cityFromPlacesOrAutofill(data.city || "");
+    setFieldValue("to-city", destCity.city);
+    setFieldValue("to-province", data.province || destCity.region || "");
     setFieldValue("to-postal", data.postalCode || "");
     if (data.country) {
       setFieldValue("to-country", data.country);
@@ -2366,6 +2436,7 @@ function bindUi() {
     saveSettings({ clearGooglePlacesKey: true });
   });
   document.getElementById("to-address").addEventListener("input", onAddressInput);
+  bindCityAutofillClean(document.getElementById("to-city"), document.getElementById("to-province"));
   bindDestParse();
   bindExclusiveChips("data-loc", function (value) {
     state.locationType = value;

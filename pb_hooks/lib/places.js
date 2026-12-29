@@ -125,12 +125,56 @@ function placesErrorMessage(status) {
 }
 
 /**
+ * Known two-letter Canadian province and US state codes.
+ * Used only to strip a Places city value written as "City, XX".
+ */
+var REGION_CODES = {
+  NL: true, PE: true, NS: true, NB: true, QC: true, ON: true, MB: true, SK: true,
+  AB: true, BC: true, YT: true, NT: true, NU: true,
+  AL: true, AK: true, AZ: true, AR: true, CA: true, CO: true, CT: true, DE: true,
+  DC: true, FL: true, GA: true, HI: true, ID: true, IL: true, IN: true, IA: true,
+  KS: true, KY: true, LA: true, ME: true, MD: true, MA: true, MI: true, MN: true,
+  MS: true, MO: true, MT: true, NE: true, NV: true, NH: true, NJ: true, NM: true,
+  NY: true, NC: true, ND: true, OH: true, OK: true, OR: true, PA: true, RI: true,
+  SC: true, SD: true, TN: true, TX: true, UT: true, VT: true, VA: true, WA: true,
+  WV: true, WI: true, WY: true,
+};
+
+/**
+ * Trims a Places address field.
+ */
+function trimPlaceField(value) {
+  return String(value == null ? "" : value).trim();
+}
+
+/**
+ * Maps a Places city into the city field.
+ * Google locality is usually "Montreal"; some results and autofill write "Montreal, QC".
+ * The city field keeps the city only. A recovered two-letter suffix is returned for province.
+ */
+function cityFromPlaces(value) {
+  var trimmed = trimPlaceField(value);
+  var match = trimmed.match(/^(.*),\s*([A-Za-z]{2})\s*$/);
+  if (!match) {
+    return { city: trimmed, region: "" };
+  }
+  var head = trimPlaceField(match[1]);
+  var code = match[2].toUpperCase();
+  if (!head || !REGION_CODES[code]) {
+    return { city: trimmed, region: "" };
+  }
+  return { city: head, region: code };
+}
+
+/**
  * Maps Google address components onto Quip destination fields.
+ * City is mapped on its own: a trailing ", XX" province suffix is stripped here
+ * so the city field never stores "Montreal, QC".
  */
 function parseAddress(result) {
   var components = result.address_components || [];
   var out = {
-    formatted: result.formatted_address || "",
+    formatted: trimPlaceField(result.formatted_address),
     street: "",
     city: "",
     province: "",
@@ -140,30 +184,37 @@ function parseAddress(result) {
   };
   var streetNumber = "";
   var route = "";
+  var cityRegion = "";
   components.forEach(function (component) {
     var types = component.types || [];
     if (types.indexOf("street_number") !== -1) {
-      streetNumber = component.long_name;
+      streetNumber = trimPlaceField(component.long_name);
     }
     if (types.indexOf("route") !== -1) {
-      route = component.long_name;
+      route = trimPlaceField(component.long_name);
     }
     if (types.indexOf("locality") !== -1) {
-      out.city = component.long_name;
+      var mappedCity = cityFromPlaces(component.long_name);
+      out.city = mappedCity.city;
+      cityRegion = mappedCity.region;
     }
     if (types.indexOf("administrative_area_level_1") !== -1) {
-      out.province = component.short_name;
+      var province = trimPlaceField(component.short_name);
+      out.province = province.length === 2 ? province.toUpperCase() : province;
     }
     if (types.indexOf("postal_code") !== -1) {
-      out.postalCode = component.long_name;
+      out.postalCode = trimPlaceField(component.long_name);
     }
     if (types.indexOf("country") !== -1) {
-      out.country = component.short_name;
+      out.country = trimPlaceField(component.short_name).toUpperCase();
     }
     if (types.indexOf("subpremise") !== -1) {
-      out.unit = component.long_name;
+      out.unit = trimPlaceField(component.long_name);
     }
   });
+  if (!out.province && cityRegion) {
+    out.province = cityRegion;
+  }
   out.street = (streetNumber + " " + route).trim();
   return out;
 }
@@ -172,5 +223,6 @@ module.exports = {
   autocomplete: autocomplete,
   details: details,
   parseAddress: parseAddress,
+  cityFromPlaces: cityFromPlaces,
   placesErrorMessage: placesErrorMessage,
 };

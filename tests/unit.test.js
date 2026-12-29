@@ -199,6 +199,202 @@ describe("Places address mapping", function () {
     assert.equal(parsed.postalCode, "M5J 2L6");
     assert.equal(parsed.country, "CA");
   });
+  /**
+   * Places sometimes writes "Montreal, QC" into locality. The city field keeps Montreal only.
+   */
+  it("strips a province suffix when mapping a Places city into the city field", function () {
+    var parsed = places.parseAddress({
+      formatted_address: "425 Av. Viger O, Montreal, QC H2Z 1W5, Canada",
+      address_components: [
+        { long_name: "425", short_name: "425", types: ["street_number"] },
+        { long_name: "Avenue Viger Ouest", short_name: "Av. Viger O", types: ["route"] },
+        { long_name: "Montreal, QC", short_name: "Montreal, QC", types: ["locality", "political"] },
+        { long_name: "Quebec", short_name: "QC", types: ["administrative_area_level_1", "political"] },
+        { long_name: "H2Z 1W5", short_name: "H2Z 1W5", types: ["postal_code"] },
+        { long_name: "Canada", short_name: "CA", types: ["country", "political"] },
+      ],
+    });
+    assert.equal(parsed.city, "Montreal");
+    assert.equal(parsed.province, "QC");
+    assert.equal(parsed.postalCode, "H2Z 1W5");
+  });
+});
+
+/**
+ * Freightcom address payloads trim, split city/province, map region codes, and format postal codes.
+ * Origin and destination use the same mapper, so rate, book, and pickup stay aligned.
+ */
+describe("address payload normalisation", function () {
+  /**
+   * Builds a one-box domestic quote from origin and destination address fields.
+   */
+  function quoteFrom(from, to) {
+    return {
+      from: from,
+      to: to,
+      boxes: [{ weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10, quantity: 1 }],
+      service: "parcel",
+    };
+  }
+
+  /**
+   * City "Montreal, QC " drops the province suffix and the trailing space.
+   */
+  it("strips a city-with-province suffix on origin and destination", function () {
+    var body = mapper.rateRequest(quoteFrom(
+      { street: "425 Av. Viger O", city: "Montreal, QC ", province: "QC", postalCode: "H2Z 1W5", country: "CA", name: "Shipper" },
+      { street: "100 King", city: "Toronto, ON", province: "ON", postalCode: "M5J 2L6", country: "CA", name: "Recv" }
+    ));
+    assert.equal(body.details.origin.address.city, "Montreal");
+    assert.equal(body.details.origin.address.region, "QC");
+    assert.equal(body.details.destination.address.city, "Toronto");
+    assert.equal(body.details.destination.address.region, "ON");
+  });
+
+  /**
+   * A full province or state name maps to the two-letter code on both ends.
+   */
+  it("maps a full-name region to the two-letter code", function () {
+    var body = mapper.rateRequest(quoteFrom(
+      { street: "1 Main", city: "Montreal", province: "Quebec", postalCode: "H2Y 2M4", country: "CA", name: "Shipper" },
+      { street: "2 Main", city: "Toronto", province: "Ontario", postalCode: "M5J 2L6", country: "CA", name: "Recv" }
+    ));
+    assert.equal(body.details.origin.address.region, "QC");
+    assert.equal(body.details.destination.address.region, "ON");
+    var us = mapper.party({ street: "1 Main", city: "Austin", province: "Texas", postalCode: "78701", country: "US" });
+    assert.equal(us.address.region, "TX");
+  });
+
+  /**
+   * Leading and trailing whitespace is removed from every address string field.
+   */
+  it("trims whitespace on address lines, city, region, and postal code", function () {
+    var mapped = mapper.party({
+      street: "  425 Av. Viger O  ",
+      unit: "  Suite 400  ",
+      city: "  Montreal  ",
+      province: "  QC  ",
+      postalCode: "  H2Z1W5  ",
+      country: " CA ",
+      name: " Shipper ",
+    });
+    assert.equal(mapped.address.address_line_1, "425 Av. Viger O");
+    assert.equal(mapped.address.address_line_2, "Suite 400");
+    assert.equal(mapped.address.city, "Montreal");
+    assert.equal(mapped.address.region, "QC");
+    assert.equal(mapped.address.country, "CA");
+    assert.equal(mapped.address.postal_code, "H2Z 1W5");
+    assert.equal(mapped.contact_name, "Shipper");
+  });
+
+  /**
+   * Lowercase unspaced Canadian postal codes become A1A 1A1.
+   */
+  it("normalises a lowercase unspaced Canadian postal code", function () {
+    var mapped = mapper.party({
+      street: "100 King",
+      city: "Toronto",
+      province: "ON",
+      postalCode: "m6s2j1",
+      country: "CA",
+    });
+    assert.equal(mapped.address.postal_code, "M6S 2J1");
+    var origin = mapper.party({
+      street: "425 Av. Viger O",
+      city: "Montreal",
+      province: "QC",
+      postalCode: "H2Z1W5",
+      country: "CA",
+    });
+    assert.equal(origin.address.postal_code, "H2Z 1W5");
+  });
+
+  /**
+   * US ZIP+4 is preserved, including the hyphen.
+   */
+  it("leaves a US ZIP+4 untouched", function () {
+    var mapped = mapper.party({
+      street: "456 Elm Ave",
+      city: "Austin",
+      province: "TX",
+      postalCode: "78701-1234",
+      country: "US",
+    });
+    assert.equal(mapped.address.postal_code, "78701-1234");
+    assert.equal(mapped.address.region, "TX");
+  });
+
+  /**
+   * Already-clean Canadian input is unchanged, including the postal-code space.
+   */
+  it("leaves already-clean input unchanged", function () {
+    var mapped = mapper.party({
+      street: "100 King Street West",
+      unit: "Suite 400",
+      city: "Toronto",
+      province: "ON",
+      postalCode: "M5J 2L6",
+      country: "CA",
+      name: "Recv",
+    });
+    assert.deepEqual(mapped.address, {
+      address_line_1: "100 King Street West",
+      address_line_2: "Suite 400",
+      city: "Toronto",
+      region: "ON",
+      country: "CA",
+      postal_code: "M5J 2L6",
+    });
+  });
+
+  /**
+   * The live dirty rate payload from the diagnostic log is cleaned on both ends.
+   */
+  it("cleans the diagnostic-log origin and destination together", function () {
+    var body = mapper.rateRequest(quoteFrom(
+      { street: "425 Av. Viger O ", city: "Montreal, QC ", province: "QC", postalCode: "H2Z1W5", country: "CA", name: "Shipper" },
+      { street: "1 King", city: "Toronto", province: "Ontario", postalCode: "m6s2j1", country: "CA", name: "Recv" }
+    ));
+    assert.deepEqual(body.details.origin.address, {
+      address_line_1: "425 Av. Viger O",
+      address_line_2: "",
+      city: "Montreal",
+      region: "QC",
+      country: "CA",
+      postal_code: "H2Z 1W5",
+    });
+    assert.deepEqual(body.details.destination.address, {
+      address_line_1: "1 King",
+      address_line_2: "",
+      city: "Toronto",
+      region: "ON",
+      country: "CA",
+      postal_code: "M6S 2J1",
+    });
+  });
+
+  /**
+   * Book and pickup reuse the same party mapper, so those payloads are clean too.
+   */
+  it("normalises book and pickup payloads the same way as rate", function () {
+    var quote = quoteFrom(
+      { street: "425 Av. Viger O ", city: "Montreal, QC ", province: "Quebec", postalCode: "H2Z1W5", country: "CA", name: "Shipper", label: "Warehouse" },
+      { street: "1 King", city: "Toronto", province: "Ontario", postalCode: "m6s2j1", country: "CA", name: "Recv" }
+    );
+    var booked = mapper.shipmentRequest(quote, {
+      paymentMethodId: "pay",
+      pickup: "pickup",
+      readyTime: "14h",
+      closingTime: "17h",
+      attemptId: "attempt-n",
+    }, { serviceId: "svc" });
+    assert.equal(booked.details.origin.address.city, "Montreal");
+    assert.equal(booked.details.origin.address.region, "QC");
+    assert.equal(booked.details.origin.address.postal_code, "H2Z 1W5");
+    assert.equal(booked.details.destination.address.region, "ON");
+    assert.equal(booked.details.destination.address.postal_code, "M6S 2J1");
+    assert.equal(booked.pickup_details.date.year, booked.details.expected_ship_date.year);
+  });
 });
 
 /**
