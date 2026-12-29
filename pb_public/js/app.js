@@ -479,20 +479,36 @@ function updateAppBarScroll() {
 }
 
 /**
- * Marks paired fields that have no helper text so CSS can reserve the
- * supporting-text line outside the 56px Material outline. A blank
- * supporting-text value is treated as empty: that line collapses and would
- * otherwise let a stretched host grow the outline.
+ * Returns true when a field currently shows supporting text. Error text is
+ * ignored here so a paired neighbour does not grow when an error appears.
+ */
+function fieldHasSupportingText(field) {
+  return !!String(field.supportingText || field.getAttribute("supporting-text") || "").trim();
+}
+
+/**
+ * Reserves one supporting-text line only on a paired field whose neighbour
+ * already shows supporting text. Dimension, Quantity, and combo fields
+ * reserve nothing. A blank supporting-text attribute is stripped so the
+ * collapsed line cannot stretch the 56px outline. Paired outlines stay
+ * top-aligned when an error grows a field.
  */
 function reserveRowSupportingText(root) {
-  $all(".row, .dims, .qty-field", root || document).forEach(function (group) {
-    $all("md-outlined-text-field, md-outlined-select", group).forEach(function (field) {
+  $all(".dims md-outlined-text-field, .qty-field md-outlined-text-field, .combo md-outlined-text-field, .box-group md-outlined-text-field", root || document).forEach(function (field) {
+    field.classList.remove("support-reserve");
+  });
+  $all(".row", root || document).forEach(function (group) {
+    var fields = $all("md-outlined-text-field, md-outlined-select", group);
+    fields.forEach(function (field) {
       var text = String(field.supportingText || field.getAttribute("supporting-text") || "").trim();
       if (!text && field.hasAttribute("supporting-text")) {
         field.removeAttribute("supporting-text");
         field.supportingText = "";
       }
-      field.classList.toggle("support-reserve", !text);
+    });
+    var pairNeedsReserve = fields.some(fieldHasSupportingText);
+    fields.forEach(function (field) {
+      field.classList.toggle("support-reserve", pairNeedsReserve && !fieldHasSupportingText(field));
     });
   });
 }
@@ -787,11 +803,15 @@ function numericBoxValue(value, fallback) {
 
 /**
  * Renders kg/cm box rows. Pallet/LTL uses the same fields as parcel.
+ * Each box is one .box-group so dimensions and Quantity share a 12px gap
+ * and neighbouring boxes separate by the 24px group gap on #boxes.
  */
 function renderBoxes() {
   var root = document.getElementById("boxes");
   root.innerHTML = "";
   state.boxes.forEach(function (box, index) {
+    var group = document.createElement("div");
+    group.className = "box-group";
     var wrap = document.createElement("div");
     wrap.className = "dims";
     wrap.innerHTML =
@@ -802,8 +822,9 @@ function renderBoxes() {
     var qty = document.createElement("div");
     qty.className = "qty-field";
     qty.innerHTML = '<md-outlined-text-field data-box="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(box.quantity) + '"></md-outlined-text-field>';
-    root.appendChild(wrap);
-    root.appendChild(qty);
+    group.appendChild(wrap);
+    group.appendChild(qty);
+    root.appendChild(group);
   });
   reserveRowSupportingText(root);
   $all("[data-box]").forEach(function (field) {
@@ -819,15 +840,17 @@ function renderBoxes() {
 
 /**
  * Renders customs product cards from the ASCII wireframe fields only.
+ * Each card is a group: the product label sits 8px above a 12px field stack.
  */
 function renderProducts() {
   var root = document.getElementById("products");
   root.innerHTML = "";
   state.products.forEach(function (product, index) {
     var card = document.createElement("md-filled-card");
-    card.className = "product";
+    card.className = "product group";
     card.innerHTML =
       "<p class=\"group-label\">Product " + (index + 1) + "</p>" +
+      '<div class="group-body">' +
       '<div class="row">' +
       '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="description" label="Description" required no-asterisk value="' + escapeAttr(product.description) + '"></md-outlined-text-field>' +
       '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="hsCode" label="HS code" required no-asterisk value="' + escapeAttr(product.hsCode) + '"></md-outlined-text-field>' +
@@ -839,7 +862,8 @@ function renderProducts() {
       "</div>" +
       '<md-outlined-text-field data-product="' + index + '" data-field="sku" label="SKU (optional)" value="' + escapeAttr(product.sku) + '"></md-outlined-text-field>' +
       '<label class="check-row"><md-checkbox data-product="' + index + '" data-field="fdaRegulated" touch-target="wrapper" aria-label="FDA-regulated"' + (product.fdaRegulated ? " checked" : "") + "></md-checkbox><span>FDA-regulated</span></label>" +
-      '<label class="check-row"><md-checkbox data-product="' + index + '" data-field="cusmaAttached" touch-target="wrapper" aria-label="CUSMA certificate attached"' + (product.cusmaAttached ? " checked" : "") + "></md-checkbox><span>CUSMA certificate attached</span></label>";
+      '<label class="check-row"><md-checkbox data-product="' + index + '" data-field="cusmaAttached" touch-target="wrapper" aria-label="CUSMA certificate attached"' + (product.cusmaAttached ? " checked" : "") + "></md-checkbox><span>CUSMA certificate attached</span></label>" +
+      "</div>";
     root.appendChild(card);
   });
   $all("[data-product]").forEach(function (field) {
@@ -1122,6 +1146,8 @@ function bindShipFromParse(containerId) {
 
 /**
  * Builds the inline ship-from address form used on Get a rate and Settings.
+ * The card is a 12px field stack so it follows the same control rhythm as
+ * the screen groups, with no field margin-bottom.
  */
 function renderAddressForm(containerId, address) {
   var root = document.getElementById(containerId);

@@ -1491,3 +1491,90 @@ describe("appearance boot and tokens", function () {
     assert.doesNotMatch(css, /--label-paper: var\(--dark-/);
   });
 });
+
+/**
+ * Vertical rhythm tokens, markup groups, and supporting-text reserve.
+ */
+describe("vertical rhythm", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * Supporting-text reserve is one line, not two.
+   */
+  it("reserves one 20px supporting-text line", function () {
+    var theme = readPublic("css/theme.css");
+    assert.match(theme, /--field-supporting-reserve: 20px;/);
+    assert.doesNotMatch(theme, /--field-supporting-reserve: 40px;/);
+  });
+
+  /**
+   * Screens own the 24px group gap; headings and labels carry no vertical margins.
+   */
+  it("lets screen and group containers own vertical gaps", function () {
+    var css = readPublic("css/app.css");
+    var theme = readPublic("css/theme.css");
+    assert.match(css, /\.screen \{[\s\S]*display: flex;[\s\S]*gap: var\(--space-5\);/);
+    assert.match(css, /padding: var\(--space-5\) 0 var\(--space-6\);/);
+    assert.match(css, /\.group \{[\s\S]*gap: var\(--space-2\);/);
+    assert.match(css, /\.group-body,[\s\S]*gap: var\(--space-3\);/);
+    assert.match(theme, /h1 \{[\s\S]*margin: 0;/);
+    assert.match(theme, /\.group-label \{[\s\S]*margin: 0;/);
+    assert.match(theme, /\.support \{[\s\S]*margin: 0;/);
+  });
+
+  /**
+   * Fields, segmented controls, and chip sets no longer carry their own vertical margins.
+   */
+  it("removes field and segmented vertical margins", function () {
+    var css = readPublic("css/app.css");
+    assert.match(css, /md-outlined-text-field,\s*md-outlined-select \{[\s\S]*margin-bottom: 0;/);
+    assert.match(css, /\.segmented \{[\s\S]*margin: 0;/);
+    assert.match(css, /md-chip-set \{[\s\S]*margin: 0;/);
+    assert.doesNotMatch(css, /margin-bottom: var\(--space-3\);/);
+  });
+
+  /**
+   * Dimension and Quantity fields do not reserve supporting-text space.
+   */
+  it("does not reserve supporting text on dimension or Quantity fields", function () {
+    var css = readPublic("css/app.css");
+    assert.doesNotMatch(css, /\.dims md-outlined-text-field/);
+    assert.doesNotMatch(css, /\.qty-field md-outlined-text-field/);
+    assert.match(css, /\.row > md-outlined-text-field\.support-reserve/);
+  });
+
+  /**
+   * List rows use 16px padding so actions can sit 12px below the divider.
+   */
+  it("pads list and log rows at 16px", function () {
+    var css = readPublic("css/app.css");
+    assert.match(css, /\.list-row \{[\s\S]*padding: var\(--space-4\) 0;/);
+    assert.match(css, /\.log-entry \{[\s\S]*padding: var\(--space-4\) 0;/);
+    assert.match(css, /\.key-stack \{[\s\S]*gap: var\(--space-2\);/);
+  });
+
+  /**
+   * Location type is a labelled group, matching Service type.
+   */
+  it("labels Location type as a group", function () {
+    var html = readPublic("index.html");
+    assert.match(html, /<p class="group-label">Location type<\/p>/);
+    assert.match(html, /id="loc-group"/);
+    assert.match(html, /class="group-label">Appearance<\/p>/);
+  });
+
+  /**
+   * Box rendering wraps dimensions and Quantity in one group container.
+   */
+  it("renders each box as one box-group", function () {
+    var js = readPublic("js/app.js");
+    assert.match(js, /group\.className = "box-group"/);
+    assert.match(js, /function fieldHasSupportingText/);
+    assert.match(js, /pairNeedsReserve && !fieldHasSupportingText\(field\)/);
+  });
+});

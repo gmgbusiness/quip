@@ -177,10 +177,65 @@ main {
 }
 
 .screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
   width: 100%;
   max-width: var(--content-max);
   margin-inline: auto;
   padding: var(--space-5) 0 var(--space-6);
+}
+
+/* Heading plus any support lines. Screen gap owns the 24px to the first group. */
+.screen-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.screen-head h1,
+.screen > h1 {
+  margin: 0;
+}
+
+/* Group label to first control is 8px. Nested controls use .group-body. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Control-to-control inside a group: 12px outline-to-outline. */
+.group-body,
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Column stacks stretch children. Keep action buttons at their intrinsic width. */
+.group-body > md-outlined-button,
+.group-body > md-filled-button,
+.group-body > md-text-button,
+.group > md-outlined-button,
+.screen > md-outlined-button {
+  align-self: flex-start;
+}
+
+/* Multiple box or product groups separate by the 24px group gap. */
+.stack-groups,
+#boxes,
+#products {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* Dimensions plus Quantity: one container, 12px internal gap, no reserve. */
+.box-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 /* Log view only. Issue #5 owns shared layout and the app bar. */
@@ -194,7 +249,7 @@ main {
 }
 
 .log-toolbar {
-  margin-bottom: var(--space-3);
+  margin: 0;
 }
 
 .log-list,
@@ -210,7 +265,7 @@ main {
   align-items: center;
   gap: var(--space-3);
   min-height: var(--touch);
-  padding: var(--space-3) 0;
+  padding: var(--space-4) 0;
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
@@ -234,6 +289,18 @@ main {
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
+/* Title, masked state, and actions stack at 8px. Places copy sits in the same stack. */
+.key-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.key-row md-outlined-select {
+  margin: 0;
+  align-self: start;
+}
+
 .key-actions {
   display: flex;
   flex-wrap: wrap;
@@ -249,7 +316,7 @@ main {
 
 .log-entry {
   display: block;
-  padding: var(--space-3) 0;
+  padding: var(--space-4) 0;
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
@@ -279,11 +346,14 @@ main {
 }
 
 .log-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   margin-top: var(--space-3);
 }
 
 .log-detail pre {
-  margin: 0 0 var(--space-3);
+  margin: 0;
   padding: var(--space-3);
   overflow: auto;
   max-height: 280px;
@@ -296,6 +366,9 @@ main {
 }
 
 .auth {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   max-width: 360px;
   margin: 48px auto 0;
 }
@@ -309,7 +382,7 @@ md-outlined-text-field,
 md-outlined-select {
   display: flex;
   width: 100%;
-  margin-bottom: var(--space-3);
+  margin-bottom: 0;
 }
 
 .row {
@@ -321,17 +394,11 @@ md-outlined-select {
 
 /* Keep the Material outline at 56px. A blank supporting-text line collapses,
    and a min-height on the host then stretches the outline into that reserve.
-   Pad the supporting-text line outside the outline so paired fields still
-   share a baseline. Two lines are reserved so compact errors stay readable. */
+   Pad one supporting-text line outside the outline only when a paired neighbour
+   actually shows supporting text. Dimension, Quantity, and combo fields reserve
+   nothing. An error grows the field; neighbours stay top-aligned. */
 .row > md-outlined-text-field.support-reserve,
-.row > md-outlined-select.support-reserve,
-.row > md-outlined-text-field:not([supporting-text]),
-.row > md-outlined-select:not([supporting-text]),
-.dims md-outlined-text-field.support-reserve,
-.dims md-outlined-text-field:not([supporting-text]),
-.combo md-outlined-text-field.support-reserve,
-.qty-field md-outlined-text-field.support-reserve,
-.qty-field md-outlined-text-field:not([supporting-text]) {
+.row > md-outlined-select.support-reserve {
   padding-bottom: var(--field-supporting-reserve);
 }
 
@@ -354,7 +421,7 @@ md-outlined-select {
 .dims {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .dims.three {
@@ -369,16 +436,16 @@ md-chip-set {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin: var(--space-2) 0 var(--space-3);
+  margin: 0;
 }
 
 .segmented {
   display: flex;
   width: 100%;
-  margin: var(--space-2) 0 var(--space-3);
+  margin: 0;
   border: 1px solid var(--md-sys-color-outline);
   border-radius: var(--md-sys-shape-corner-full);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .segmented button {
@@ -398,10 +465,20 @@ md-chip-set {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+  position: relative;
+}
+
+.segmented button:first-child {
+  border-radius: var(--md-sys-shape-corner-full) 0 0 var(--md-sys-shape-corner-full);
 }
 
 .segmented button:last-child {
   border-right: 0;
+  border-radius: 0 var(--md-sys-shape-corner-full) var(--md-sys-shape-corner-full) 0;
+}
+
+.segmented button:focus-visible {
+  z-index: 1;
 }
 
 .segmented button[aria-checked="true"] {
@@ -430,7 +507,7 @@ md-chip-set {
   z-index: 3;
   left: 0;
   right: 0;
-  top: calc(56px + var(--field-supporting-reserve));
+  top: 100%;
   max-height: 240px;
   overflow: auto;
   margin: 0;
@@ -471,7 +548,7 @@ md-chip-set {
   justify-content: space-between;
   align-items: center;
   gap: var(--space-3);
-  margin-top: var(--space-5);
+  margin-top: 0;
 }
 
 .actions.end {
@@ -490,7 +567,7 @@ md-chip-set {
   display: flex;
   justify-content: center;
   gap: var(--space-2);
-  margin: var(--space-4) 0;
+  margin: 0;
 }
 
 .otp md-outlined-text-field {
@@ -509,10 +586,52 @@ md-filled-card {
 .product {
   display: block;
   padding: var(--space-4);
-  margin-bottom: var(--space-2);
+  margin-bottom: 0;
   background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
   border-radius: var(--md-sys-shape-corner-medium);
+}
+
+/* Inline address forms use the 12px control rhythm inside the card. */
+.inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Product cards are groups: 8px from the product label to the field stack. */
+.product.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.product > .group-label {
+  margin: 0;
+}
+
+/* Empty lists must not consume a 12px flex gap before the following action. */
+.addr-list:empty,
+.log-list:empty,
+#boxes:empty,
+#products:empty {
+  display: none;
+}
+
+.rates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pay p {
+  margin: 0;
+}
+
+.pay > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .rate {
@@ -561,7 +680,10 @@ md-filled-card {
 }
 
 .progress-block {
-  margin: 0 0 var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
 }
 
 .progress-block md-linear-progress {
@@ -573,10 +695,13 @@ md-filled-card {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  margin-bottom: 0;
 }
 
 .booked-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -584,7 +709,7 @@ md-filled-card {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-1);
+  margin-bottom: 0;
 }
 
 .booked-title-row md-icon {
@@ -808,11 +933,12 @@ md-filled-card {
 .err {
   color: var(--md-sys-color-error);
   font-size: var(--type-support);
+  margin: 0;
 }
 
 .places-list {
   list-style: none;
-  margin: 0 0 var(--space-3);
+  margin: 0;
   padding: 0;
   background: var(--md-sys-color-surface-container);
   border-radius: var(--md-sys-shape-corner-small);
@@ -851,6 +977,7 @@ md-icon-button {
 
 md-dialog md-outlined-text-field {
   margin-top: var(--space-3);
+  margin-bottom: 0;
 }
 
 @media (max-width: 599px) {

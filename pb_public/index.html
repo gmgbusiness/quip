@@ -92,94 +92,119 @@
     -->
 
     <section class="screen" id="screen-rate" data-screen="rate">
-      <h1 class="md-typescale-headline-small">Get a rate</h1>
-      <p class="support">Required unless marked optional.</p>
-      <p class="group-label">Ship from</p>
-      <div class="row from-row">
-        <md-outlined-select class="grow" id="from-select" label="Saved address" required no-asterisk></md-outlined-select>
-        <md-outlined-button id="add-from" type="button">Add address</md-outlined-button>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Get a rate</h1>
+        <p class="support">Required unless marked optional.</p>
       </div>
-      <md-filled-card class="inline-form" id="from-form" hidden></md-filled-card>
-
-      <p class="group-label">Deliver to</p>
-      <!-- Paragraph entry is local parse only. Structured fields stay the source of truth and this field is not stored. -->
-      <md-outlined-text-field id="to-paste" type="textarea" rows="4" label="Paste address (optional)" supporting-text="Paste or type a full address. Parsed when you paste or leave this field."></md-outlined-text-field>
-      <div class="row">
-        <md-outlined-text-field class="grow" id="to-name" label="Recipient name" autocomplete="name" required no-asterisk></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="to-company" label="Company (optional)" autocomplete="organization"></md-outlined-text-field>
-      </div>
-      <div class="row">
-        <md-outlined-text-field class="grow" id="to-phone" label="Phone (optional)" autocomplete="tel"></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="to-email" label="Email" autocomplete="email" supporting-text="Required on both ends for international shipments."></md-outlined-text-field>
-      </div>
-      <md-outlined-text-field id="to-address" label="Address" autocomplete="street-address" required no-asterisk supporting-text="Autocomplete by Google Places"></md-outlined-text-field>
-      <ul class="places-list" id="places-list" hidden></ul>
-      <p class="err" id="places-err" hidden role="alert"></p>
-      <div class="row stack-compact">
-        <md-outlined-text-field class="grow" id="to-postal" label="Postal code" autocomplete="postal-code" required no-asterisk></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="to-unit" label="Unit / suite (optional)" autocomplete="address-line2"></md-outlined-text-field>
-      </div>
-      <div class="row">
-        <md-outlined-text-field class="grow" id="to-city" label="City" autocomplete="address-level2" required no-asterisk></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="to-province" label="Province / state" autocomplete="address-level1" required no-asterisk></md-outlined-text-field>
-      </div>
-      <div class="combo" id="country-combo">
-        <md-outlined-text-field id="to-country-input" label="Country" required no-asterisk supporting-text="Search by country name or code. Canada is the default." autocomplete="off">
-          <md-icon slot="trailing-icon" aria-hidden="true">search</md-icon>
-        </md-outlined-text-field>
-        <input type="hidden" id="to-country" value="CA">
-        <ul class="combo-list" id="country-list" role="listbox" hidden></ul>
-      </div>
-      <div class="segmented" id="loc-group" role="radiogroup" aria-label="Location type">
-        <button type="button" role="radio" aria-checked="true" data-loc="commercial"><md-icon class="check">check</md-icon>Commercial</button>
-        <button type="button" role="radio" aria-checked="false" data-loc="residential">Residential</button>
-        <button type="button" role="radio" aria-checked="false" data-loc="limited">Limited access</button>
+      <div class="group">
+        <p class="group-label">Ship from</p>
+        <div class="group-body">
+          <div class="row from-row">
+            <md-outlined-select class="grow" id="from-select" label="Saved address" required no-asterisk></md-outlined-select>
+            <md-outlined-button id="add-from" type="button">Add address</md-outlined-button>
+          </div>
+          <md-filled-card class="inline-form" id="from-form" hidden></md-filled-card>
+        </div>
       </div>
 
-      <p class="group-label" id="service-heading">Parcel</p>
-      <div class="segmented" id="svc-group" role="radiogroup" aria-label="Service type">
-        <button type="button" role="radio" aria-checked="true" data-svc="parcel"><md-icon class="check">check</md-icon>Parcel</button>
-        <button type="button" role="radio" aria-checked="false" data-svc="pak">Courier pak</button>
-        <button type="button" role="radio" aria-checked="false" data-svc="pallet">Pallet / LTL</button>
+      <div class="group">
+        <p class="group-label">Deliver to</p>
+        <div class="group-body">
+          <!-- Paragraph entry is local parse only. Structured fields stay the source of truth and this field is not stored. -->
+          <md-outlined-text-field id="to-paste" type="textarea" rows="4" label="Paste address (optional)" supporting-text="Paste or type a full address. Parsed when you paste or leave this field."></md-outlined-text-field>
+          <div class="row">
+            <md-outlined-text-field class="grow" id="to-name" label="Recipient name" autocomplete="name" required no-asterisk></md-outlined-text-field>
+            <md-outlined-text-field class="grow" id="to-company" label="Company (optional)" autocomplete="organization"></md-outlined-text-field>
+          </div>
+          <div class="row">
+            <md-outlined-text-field class="grow" id="to-phone" label="Phone (optional)" autocomplete="tel"></md-outlined-text-field>
+            <md-outlined-text-field class="grow" id="to-email" label="Email" autocomplete="email" supporting-text="Required on both ends for international shipments."></md-outlined-text-field>
+          </div>
+          <md-outlined-text-field id="to-address" label="Address" autocomplete="street-address" required no-asterisk supporting-text="Autocomplete by Google Places"></md-outlined-text-field>
+          <ul class="places-list" id="places-list" hidden></ul>
+          <p class="err" id="places-err" hidden role="alert"></p>
+          <div class="row stack-compact">
+            <md-outlined-text-field class="grow" id="to-postal" label="Postal code" autocomplete="postal-code" required no-asterisk></md-outlined-text-field>
+            <md-outlined-text-field class="grow" id="to-unit" label="Unit / suite (optional)" autocomplete="address-line2"></md-outlined-text-field>
+          </div>
+          <div class="row">
+            <md-outlined-text-field class="grow" id="to-city" label="City" autocomplete="address-level2" required no-asterisk></md-outlined-text-field>
+            <md-outlined-text-field class="grow" id="to-province" label="Province / state" autocomplete="address-level1" required no-asterisk></md-outlined-text-field>
+          </div>
+          <div class="combo" id="country-combo">
+            <md-outlined-text-field id="to-country-input" label="Country" required no-asterisk supporting-text="Search by country name or code. Canada is the default." autocomplete="off">
+              <md-icon slot="trailing-icon" aria-hidden="true">search</md-icon>
+            </md-outlined-text-field>
+            <input type="hidden" id="to-country" value="CA">
+            <ul class="combo-list" id="country-list" role="listbox" hidden></ul>
+          </div>
+        </div>
       </div>
-      <!-- Pallet/LTL uses the same kg/cm box fields as parcel. -->
-      <div id="boxes"></div>
-      <div class="row">
-        <md-outlined-button id="add-box" type="button">Add box</md-outlined-button>
+
+      <div class="group">
+        <p class="group-label">Location type</p>
+        <div class="segmented" id="loc-group" role="radiogroup" aria-label="Location type">
+          <button type="button" role="radio" aria-checked="true" data-loc="commercial"><md-icon class="check">check</md-icon>Commercial</button>
+          <button type="button" role="radio" aria-checked="false" data-loc="residential">Residential</button>
+          <button type="button" role="radio" aria-checked="false" data-loc="limited">Limited access</button>
+        </div>
       </div>
-      <label class="check-row">
-        <md-checkbox id="sig" checked touch-target="wrapper" aria-label="Signature required"></md-checkbox>
-        <span>Signature required</span>
-      </label>
-      <p class="err" id="fc-missing" hidden role="alert">Freightcom key is not set. Add it in Settings to get rates.</p>
-      <p class="err" id="rate-err" hidden role="alert" aria-live="assertive"></p>
+
+      <div class="group">
+        <p class="group-label" id="service-heading">Parcel</p>
+        <div class="group-body">
+          <div class="segmented" id="svc-group" role="radiogroup" aria-label="Service type">
+            <button type="button" role="radio" aria-checked="true" data-svc="parcel"><md-icon class="check">check</md-icon>Parcel</button>
+            <button type="button" role="radio" aria-checked="false" data-svc="pak">Courier pak</button>
+            <button type="button" role="radio" aria-checked="false" data-svc="pallet">Pallet / LTL</button>
+          </div>
+          <!-- Pallet/LTL uses the same kg/cm box fields as parcel. -->
+          <div id="boxes"></div>
+          <md-outlined-button id="add-box" type="button">Add box</md-outlined-button>
+          <label class="check-row">
+            <md-checkbox id="sig" checked touch-target="wrapper" aria-label="Signature required"></md-checkbox>
+            <span>Signature required</span>
+          </label>
+          <p class="err" id="fc-missing" hidden role="alert">Freightcom key is not set. Add it in Settings to get rates.</p>
+          <p class="err" id="rate-err" hidden role="alert" aria-live="assertive"></p>
+        </div>
+      </div>
       <div class="actions end">
         <md-filled-button id="get-rates" type="button">Get rates</md-filled-button>
       </div>
     </section>
 
     <section class="screen" id="screen-customs" data-screen="customs" hidden>
-      <h1 class="md-typescale-headline-small">Customs</h1>
-      <p class="support">Required unless marked optional.</p>
-      <div id="products"></div>
-      <md-outlined-button id="add-product" type="button">Add product</md-outlined-button>
-      <div class="segmented" id="duty-group" role="radiogroup" aria-label="Duties">
-        <button type="button" role="radio" aria-checked="true" data-duty="ddp"><md-icon class="check">check</md-icon>Duties: shipper (DDP)</button>
-        <button type="button" role="radio" aria-checked="false" data-duty="ddu">Duties: receiver (DDU)</button>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Customs</h1>
+        <p class="support">Required unless marked optional.</p>
       </div>
-      <div class="row">
-        <md-outlined-select class="grow" id="classification" label="Classification" required no-asterisk>
-          <md-select-option selected value="B2B"><div slot="headline">B2B</div></md-select-option>
-          <md-select-option value="B2C"><div slot="headline">B2C</div></md-select-option>
-          <md-select-option value="C2B"><div slot="headline">C2B</div></md-select-option>
-          <md-select-option value="C2C"><div slot="headline">C2C</div></md-select-option>
-        </md-outlined-select>
-        <md-outlined-select class="grow" id="broker" label="Broker" required no-asterisk>
-          <md-select-option selected value="freightcom"><div slot="headline">Freightcom</div></md-select-option>
-          <md-select-option value="carrier"><div slot="headline">Carrier</div></md-select-option>
-        </md-outlined-select>
+      <div class="group-body">
+        <div id="products"></div>
+        <md-outlined-button id="add-product" type="button">Add product</md-outlined-button>
       </div>
-      <p class="err" id="customs-err" hidden role="alert" aria-live="assertive"></p>
+      <div class="group">
+        <p class="group-label">Duties</p>
+        <div class="group-body">
+          <div class="segmented" id="duty-group" role="radiogroup" aria-label="Duties">
+            <button type="button" role="radio" aria-checked="true" data-duty="ddp"><md-icon class="check">check</md-icon>Duties: shipper (DDP)</button>
+            <button type="button" role="radio" aria-checked="false" data-duty="ddu">Duties: receiver (DDU)</button>
+          </div>
+          <div class="row">
+            <md-outlined-select class="grow" id="classification" label="Classification" required no-asterisk>
+              <md-select-option selected value="B2B"><div slot="headline">B2B</div></md-select-option>
+              <md-select-option value="B2C"><div slot="headline">B2C</div></md-select-option>
+              <md-select-option value="C2B"><div slot="headline">C2B</div></md-select-option>
+              <md-select-option value="C2C"><div slot="headline">C2C</div></md-select-option>
+            </md-outlined-select>
+            <md-outlined-select class="grow" id="broker" label="Broker" required no-asterisk>
+              <md-select-option selected value="freightcom"><div slot="headline">Freightcom</div></md-select-option>
+              <md-select-option value="carrier"><div slot="headline">Carrier</div></md-select-option>
+            </md-outlined-select>
+          </div>
+          <p class="err" id="customs-err" hidden role="alert" aria-live="assertive"></p>
+        </div>
+      </div>
       <div class="actions">
         <md-text-button id="customs-back" type="button">Back</md-text-button>
         <md-filled-button id="customs-rates" type="button">Get rates</md-filled-button>
@@ -191,12 +216,16 @@
         <md-linear-progress indeterminate aria-label="Loading rates"></md-linear-progress>
         <p class="support" id="rate-wait">Waiting for Freightcom rates…</p>
       </div>
-      <h1 class="md-typescale-headline-small">Rates</h1>
-      <p class="support" id="rate-summary"></p>
-      <p class="support" id="rate-default-note">Cheapest rate is selected by default.</p>
-      <div class="rates" id="rate-list" role="radiogroup" aria-label="Carrier rates"></div>
-      <p class="err" id="rates-err" hidden role="alert" aria-live="assertive"></p>
-      <p class="support">Prices include fuel surcharge. Taxes calculated at booking.</p>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Rates</h1>
+        <p class="support" id="rate-summary"></p>
+        <p class="support" id="rate-default-note">Cheapest rate is selected by default.</p>
+      </div>
+      <div class="group-body">
+        <div class="rates" id="rate-list" role="radiogroup" aria-label="Carrier rates"></div>
+        <p class="err" id="rates-err" hidden role="alert" aria-live="assertive"></p>
+        <p class="support">Prices include fuel surcharge. Taxes calculated at booking.</p>
+      </div>
       <div class="actions">
         <md-text-button id="rates-back" type="button">Back</md-text-button>
         <md-filled-button id="book" type="button">Book shipment</md-filled-button>
@@ -208,37 +237,51 @@
         <md-linear-progress indeterminate aria-label="Loading payment methods"></md-linear-progress>
         <p class="support" id="pay-wait">Loading payment methods…</p>
       </div>
-      <h1 class="md-typescale-headline-small">Booking details</h1>
-      <p class="support">Required unless marked optional.</p>
-      <p class="group-label">Ship from</p>
-      <md-outlined-select id="book-from" label="Saved address" required no-asterisk></md-outlined-select>
-      <div class="segmented" id="pick-group" role="radiogroup" aria-label="Pickup or drop-off">
-        <button type="button" role="radio" aria-checked="true" data-pick="pickup"><md-icon class="check">check</md-icon>Scheduled pickup</button>
-        <button type="button" role="radio" aria-checked="false" data-pick="drop">Drop-off</button>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Booking details</h1>
+        <p class="support">Required unless marked optional.</p>
       </div>
-      <div class="row" id="times">
-        <md-outlined-text-field class="grow" id="ready-time" label="Ready time" value="14h" required no-asterisk></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="closing-time" label="Closing time" value="17h" required no-asterisk></md-outlined-text-field>
-      </div>
-      <p class="group-label">References and value</p>
-      <div class="row">
-        <md-outlined-text-field class="grow" id="order-ref" label="Order reference (optional)"></md-outlined-text-field>
-        <md-outlined-text-field class="grow" id="declared-value" label="Declared value (CAD) (optional)"></md-outlined-text-field>
-      </div>
-      <label class="check-row">
-        <md-checkbox id="insurance" checked touch-target="wrapper" aria-label="Insurance on declared value"></md-checkbox>
-        <span>Insurance on declared value</span>
-      </label>
-      <p class="group-label">Payment</p>
-      <md-filled-card class="pay">
-        <div>
-          <p>Freightcom account</p>
-          <p class="support" id="pay-method">Payment method on file</p>
-          <md-outlined-select id="pay-select" label="Payment method" hidden></md-outlined-select>
+      <div class="group">
+        <p class="group-label">Ship from</p>
+        <div class="group-body">
+          <md-outlined-select id="book-from" label="Saved address" required no-asterisk></md-outlined-select>
+          <div class="segmented" id="pick-group" role="radiogroup" aria-label="Pickup or drop-off">
+            <button type="button" role="radio" aria-checked="true" data-pick="pickup"><md-icon class="check">check</md-icon>Scheduled pickup</button>
+            <button type="button" role="radio" aria-checked="false" data-pick="drop">Drop-off</button>
+          </div>
+          <div class="row" id="times">
+            <md-outlined-text-field class="grow" id="ready-time" label="Ready time" value="14h" required no-asterisk></md-outlined-text-field>
+            <md-outlined-text-field class="grow" id="closing-time" label="Closing time" value="17h" required no-asterisk></md-outlined-text-field>
+          </div>
         </div>
-        <p class="rate-price" id="pay-total"></p>
-      </md-filled-card>
-      <p class="err" id="book-err" hidden role="alert" aria-live="assertive"></p>
+      </div>
+      <div class="group">
+        <p class="group-label">References and value</p>
+        <div class="group-body">
+          <div class="row">
+            <md-outlined-text-field class="grow" id="order-ref" label="Order reference (optional)"></md-outlined-text-field>
+            <md-outlined-text-field class="grow" id="declared-value" label="Declared value (CAD) (optional)"></md-outlined-text-field>
+          </div>
+          <label class="check-row">
+            <md-checkbox id="insurance" checked touch-target="wrapper" aria-label="Insurance on declared value"></md-checkbox>
+            <span>Insurance on declared value</span>
+          </label>
+        </div>
+      </div>
+      <div class="group">
+        <p class="group-label">Payment</p>
+        <div class="group-body">
+          <md-filled-card class="pay">
+            <div>
+              <p>Freightcom account</p>
+              <p class="support" id="pay-method">Payment method on file</p>
+              <md-outlined-select id="pay-select" label="Payment method" hidden></md-outlined-select>
+            </div>
+            <p class="rate-price" id="pay-total"></p>
+          </md-filled-card>
+          <p class="err" id="book-err" hidden role="alert" aria-live="assertive"></p>
+        </div>
+      </div>
       <div class="actions">
         <md-text-button id="book-back" type="button">Back</md-text-button>
         <md-filled-button id="confirm" type="button">Confirm booking</md-filled-button>
@@ -343,52 +386,66 @@
     </section>
 
     <section class="screen" id="screen-settings" data-screen="settings" hidden>
-      <h1 class="md-typescale-headline-small">Settings</h1>
-      <p class="group-label">Appearance</p>
-      <div class="segmented appearance" id="theme-group" role="radiogroup" aria-label="Appearance">
-        <button type="button" role="radio" aria-checked="false" data-theme-choice="dark">Dark</button>
-        <button type="button" role="radio" aria-checked="false" data-theme-choice="light">Light</button>
-        <button type="button" role="radio" aria-checked="true" data-theme-choice="system"><md-icon class="check">check</md-icon>System</button>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Settings</h1>
       </div>
-      <p class="group-label">Ship-from addresses</p>
-      <div class="addr-list" id="addr-list"></div>
-      <md-outlined-button id="settings-add" type="button">Add address</md-outlined-button>
-      <md-filled-card class="inline-form" id="settings-form" hidden></md-filled-card>
-      <p class="group-label">API keys</p>
-      <div class="key-list">
-        <div class="key-row">
-          <div>
-            <p class="list-row-title">Freightcom API key</p>
-            <p class="list-row-support" id="fc-key-display">Not set</p>
-            <div class="key-actions">
-              <md-text-button id="replace-fc" type="button">Replace</md-text-button>
-              <md-text-button class="clear-key" id="clear-fc" type="button">Clear</md-text-button>
-            </div>
-          </div>
-          <md-outlined-select id="environment" label="Environment">
-            <md-select-option selected value="test"><div slot="headline">Test</div></md-select-option>
-            <md-select-option value="production"><div slot="headline">Production</div></md-select-option>
-          </md-outlined-select>
-        </div>
-        <div class="key-row">
-          <div>
-            <p class="list-row-title">Google Places key</p>
-            <p class="list-row-support" id="places-key-display">Not set</p>
-            <div class="key-actions">
-              <md-text-button id="replace-places" type="button">Replace</md-text-button>
-              <md-text-button class="clear-key" id="clear-places" type="button">Clear</md-text-button>
-            </div>
-            <p class="support">Restrict the Places key by IP address and Places APIs. A referrer restriction breaks this server-side proxy. Set a quota cap in Google Cloud so a runaway form cannot bill unbounded. Free allowance is 10,000 Autocomplete and 10,000 Place Details Essentials requests per month.</p>
-          </div>
+      <div class="group">
+        <p class="group-label">Appearance</p>
+        <div class="segmented appearance" id="theme-group" role="radiogroup" aria-label="Appearance">
+          <button type="button" role="radio" aria-checked="false" data-theme-choice="dark">Dark</button>
+          <button type="button" role="radio" aria-checked="false" data-theme-choice="light">Light</button>
+          <button type="button" role="radio" aria-checked="true" data-theme-choice="system"><md-icon class="check">check</md-icon>System</button>
         </div>
       </div>
-      <p class="err" id="settings-err" hidden role="alert" aria-live="assertive"></p>
-      <p class="group-label">Default box</p>
-      <div class="dims">
-        <md-outlined-text-field id="def-weight" label="Weight kg" required no-asterisk></md-outlined-text-field>
-        <md-outlined-text-field id="def-length" label="Length cm" required no-asterisk></md-outlined-text-field>
-        <md-outlined-text-field id="def-width" label="Width cm" required no-asterisk></md-outlined-text-field>
-        <md-outlined-text-field id="def-height" label="Height cm" required no-asterisk></md-outlined-text-field>
+      <div class="group">
+        <p class="group-label">Ship-from addresses</p>
+        <div class="group-body">
+          <div class="addr-list" id="addr-list"></div>
+          <md-outlined-button id="settings-add" type="button">Add address</md-outlined-button>
+          <md-filled-card class="inline-form" id="settings-form" hidden></md-filled-card>
+        </div>
+      </div>
+      <div class="group">
+        <p class="group-label">API keys</p>
+        <div class="group-body">
+          <div class="key-list">
+            <div class="key-row">
+              <div class="key-stack">
+                <p class="list-row-title">Freightcom API key</p>
+                <p class="list-row-support" id="fc-key-display">Not set</p>
+                <div class="key-actions">
+                  <md-text-button id="replace-fc" type="button">Replace</md-text-button>
+                  <md-text-button class="clear-key" id="clear-fc" type="button">Clear</md-text-button>
+                </div>
+              </div>
+              <md-outlined-select id="environment" label="Environment">
+                <md-select-option selected value="test"><div slot="headline">Test</div></md-select-option>
+                <md-select-option value="production"><div slot="headline">Production</div></md-select-option>
+              </md-outlined-select>
+            </div>
+            <div class="key-row">
+              <div class="key-stack">
+                <p class="list-row-title">Google Places key</p>
+                <p class="list-row-support" id="places-key-display">Not set</p>
+                <div class="key-actions">
+                  <md-text-button id="replace-places" type="button">Replace</md-text-button>
+                  <md-text-button class="clear-key" id="clear-places" type="button">Clear</md-text-button>
+                </div>
+                <p class="support">Restrict the Places key by IP address and Places APIs. A referrer restriction breaks this server-side proxy. Set a quota cap in Google Cloud so a runaway form cannot bill unbounded. Free allowance is 10,000 Autocomplete and 10,000 Place Details Essentials requests per month.</p>
+              </div>
+            </div>
+          </div>
+          <p class="err" id="settings-err" hidden role="alert" aria-live="assertive"></p>
+        </div>
+      </div>
+      <div class="group">
+        <p class="group-label">Default box</p>
+        <div class="dims">
+          <md-outlined-text-field id="def-weight" label="Weight kg" required no-asterisk></md-outlined-text-field>
+          <md-outlined-text-field id="def-length" label="Length cm" required no-asterisk></md-outlined-text-field>
+          <md-outlined-text-field id="def-width" label="Width cm" required no-asterisk></md-outlined-text-field>
+          <md-outlined-text-field id="def-height" label="Height cm" required no-asterisk></md-outlined-text-field>
+        </div>
       </div>
       <div class="actions end">
         <md-filled-button id="save-settings" type="button">Save</md-filled-button>
@@ -396,23 +453,27 @@
     </section>
 
     <section class="screen log-screen" id="screen-log" data-screen="log" hidden>
-      <h1 class="md-typescale-headline-small">API log</h1>
-      <p class="support">Freightcom and Places calls, newest first. API keys are redacted.</p>
-      <p class="support" id="log-retention"></p>
-      <md-chip-set aria-label="Filter log entries">
-        <md-filter-chip label="All" data-log-kind="" selected></md-filter-chip>
-        <md-filter-chip label="Rate" data-log-kind="rate"></md-filter-chip>
-        <md-filter-chip label="Book" data-log-kind="book"></md-filter-chip>
-        <md-filter-chip label="Poll" data-log-kind="poll"></md-filter-chip>
-        <md-filter-chip label="Places" data-log-kind="places"></md-filter-chip>
-        <md-filter-chip label="Error" data-log-kind="error"></md-filter-chip>
-      </md-chip-set>
-      <div class="row log-toolbar">
-        <md-outlined-button id="download-log" type="button">Download raw log</md-outlined-button>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">API log</h1>
+        <p class="support">Freightcom and Places calls, newest first. API keys are redacted.</p>
+        <p class="support" id="log-retention"></p>
       </div>
-      <p class="err" id="log-err" hidden role="alert"></p>
-      <p class="support" id="log-empty" hidden>No diagnostic entries yet.</p>
-      <div class="log-list" id="log-list"></div>
+      <div class="group-body">
+        <md-chip-set aria-label="Filter log entries">
+          <md-filter-chip label="All" data-log-kind="" selected></md-filter-chip>
+          <md-filter-chip label="Rate" data-log-kind="rate"></md-filter-chip>
+          <md-filter-chip label="Book" data-log-kind="book"></md-filter-chip>
+          <md-filter-chip label="Poll" data-log-kind="poll"></md-filter-chip>
+          <md-filter-chip label="Places" data-log-kind="places"></md-filter-chip>
+          <md-filter-chip label="Error" data-log-kind="error"></md-filter-chip>
+        </md-chip-set>
+        <div class="row log-toolbar">
+          <md-outlined-button id="download-log" type="button">Download raw log</md-outlined-button>
+        </div>
+        <p class="err" id="log-err" hidden role="alert"></p>
+        <p class="support" id="log-empty" hidden>No diagnostic entries yet.</p>
+        <div class="log-list" id="log-list"></div>
+      </div>
     </section>
   </main>
 
