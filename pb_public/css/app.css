@@ -64,14 +64,6 @@
   flex-shrink: 0;
 }
 
-.env-status {
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: var(--type-label);
-  font-weight: 500;
-  line-height: 1;
-  flex-shrink: 0;
-}
-
 .step {
   margin-left: auto;
   color: var(--md-sys-color-on-surface-variant);
@@ -747,7 +739,7 @@ md-filled-card {
 .booked-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-3);
   padding: var(--space-4);
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
@@ -787,6 +779,24 @@ md-filled-card {
   margin-left: auto;
 }
 
+.booked-toolbar-actions .stepper,
+.print-group {
+  flex: 0 0 auto;
+}
+
+/* Copies stays immediately left of Print when the action group wraps. */
+.print-group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.booked-toolbar-actions md-outlined-text-field.qty {
+  margin-bottom: 0;
+  width: 96px;
+}
+
 .booked-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(180px, 288px);
@@ -801,7 +811,6 @@ md-filled-card {
 
 .label-head,
 .carousel,
-.copies-row,
 .stepper {
   display: flex;
   align-items: center;
@@ -920,26 +929,24 @@ md-filled-card {
   border-top: 1px solid var(--md-sys-color-outline-variant);
 }
 
-.copies-row {
-  flex-wrap: wrap;
-}
-
-.copies-row md-outlined-text-field.qty {
-  margin-bottom: 0;
-  width: 96px;
-}
-
-.copies-row .support {
-  margin: 0;
+/* Copies rule sits with the label rows, 12px below the last row. */
+.copies-rule {
+  margin: var(--space-3) 0 0;
 }
 
 .print-compact {
   display: none !important;
 }
 
+.booked-live {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .booked-live .support,
 .booked-live .err {
-  margin: var(--space-2) 0 0;
+  margin: 0;
 }
 
 .err {
@@ -1074,26 +1081,10 @@ md-dialog md-outlined-text-field {
 
   .print-compact {
     display: inline-flex !important;
-    margin-left: auto;
   }
 
   .booked-body {
     grid-template-columns: 1fr;
-  }
-
-  .booked-footer {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--nav-height);
-    z-index: 4;
-    padding: var(--space-3) var(--layout-margin);
-    border-top: 1px solid var(--md-sys-color-outline-variant);
-    background: var(--md-sys-color-surface);
-  }
-
-  .screen.booked-screen {
-    padding-bottom: calc(var(--nav-height) + 120px);
   }
 }
 

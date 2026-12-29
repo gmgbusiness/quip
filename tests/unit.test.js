@@ -1592,13 +1592,14 @@ describe("home navigation", function () {
 
   /**
    * The Fraunces logotype is a real button with the specified accessible name.
-   * Environment status stays a sibling outside that control.
+   * The step label follows the logotype with no environment sibling between them.
    */
   it("makes the logotype a labelled home button", function () {
     var html = readPublic("index.html");
     assert.match(html, /<button type="button" class="brand" id="brand-home" aria-label="Quip — Get a rate">Quip<\/button>/);
     assert.doesNotMatch(html, /<span class="brand">Quip<\/span>/);
-    assert.match(html, /id="brand-home"[\s\S]*id="env-indicator"/);
+    assert.match(html, /id="brand-home"[\s\S]*id="step"/);
+    assert.doesNotMatch(html, /id="env-indicator"/);
     assert.doesNotMatch(html, /id="brand-home"[^>]*data-nav=/);
   });
 
@@ -1641,5 +1642,62 @@ describe("home navigation", function () {
     assert.match(js, /getElementById\("open-rate"\)\.addEventListener\("click", openRate\)/);
     assert.match(js, /getElementById\("brand-home"\)\.addEventListener\("click", openRateFromBrand\)/);
     assert.match(js, /getElementById\("nav-rate"\)\.addEventListener\("click", openRate\)/);
+  });
+});
+
+/**
+ * Issue 27: environment label removal and Copies placement beside Print label.
+ */
+describe("final material pass", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * The app-bar environment label, its CSS, and applyEnvironmentStatus are gone.
+   */
+  it("removes the environment label beside the logotype", function () {
+    var html = readPublic("index.html");
+    var css = readPublic("css/app.css");
+    var js = readPublic("js/app.js");
+    assert.doesNotMatch(html, /env-indicator/);
+    assert.doesNotMatch(html, /env-status/);
+    assert.doesNotMatch(css, /\.env-status/);
+    assert.doesNotMatch(js, /applyEnvironmentStatus/);
+    assert.doesNotMatch(js, /env-indicator/);
+    assert.match(html, /id="environment"/);
+    assert.match(html, /id="banner-fixture"/);
+  });
+
+  /**
+   * Copies sits in the toolbar immediately left of Print label, not in the footer.
+   */
+  it("places the Copies stepper immediately left of Print label", function () {
+    var html = readPublic("index.html");
+    var start = html.indexOf('class="booked-toolbar-actions"');
+    var end = html.indexOf('class="booked-body"');
+    assert.ok(start !== -1 && end > start);
+    var actions = html.slice(start, end);
+    assert.ok(actions.indexOf('id="bol"') < actions.indexOf('id="copies-minus"'));
+    assert.ok(actions.indexOf('id="customs-doc"') < actions.indexOf('id="copies"'));
+    assert.ok(actions.indexOf('id="copies-plus"') < actions.indexOf('id="print-label"'));
+    assert.ok(actions.indexOf('id="print-label"') < actions.indexOf('id="print-label-compact"'));
+    assert.doesNotMatch(html, /copies-row/);
+    assert.match(html, /id="copies-rule"/);
+    assert.match(html, /class="support copies-rule"/);
+  });
+
+  /**
+   * Print copy counts stay: all selected uses copies, a subset prints one each.
+   */
+  it("keeps the existing copies print rules", function () {
+    assert.equal(bookedPanel.printCopyCount([true, true], "3"), 3);
+    assert.equal(bookedPanel.printCopyCount([true, false], "3"), 1);
+    var js = readPublic("js/app.js");
+    assert.match(js, /printCopyCount\(state\.selectedBoxes, fieldValue\("copies"\)\)/);
+    assert.match(js, /Select at least one box to print/);
   });
 });

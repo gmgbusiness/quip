@@ -90,7 +90,7 @@
   }
 
   /**
-   * Footer text for the active copies rule. Updates as print selection changes.
+   * Label-row text for the active copies rule. Updates as print selection changes.
    */
   function copiesRuleText(flags) {
     var selected = selectedCount(flags);

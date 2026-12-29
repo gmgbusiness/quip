@@ -160,12 +160,14 @@ function setFieldValue(id, value) {
 
 /**
  * Shows or hides an element.
+ * Booked live lines also refresh the footer so an empty strip does not remain.
  */
 function setHidden(id, hidden) {
   var el = typeof id === "string" ? document.getElementById(id) : id;
   if (el) {
     el.hidden = !!hidden;
   }
+  updateBookedFooter();
 }
 
 /**
@@ -245,6 +247,7 @@ function eventHitsCheckbox(event) {
 
 /**
  * Shows a screen-level error paragraph and announces it through the live region.
+ * Booked errors also refresh the footer so the divider appears only with a message.
  */
 function showError(id, message) {
   var el = document.getElementById(id);
@@ -253,6 +256,7 @@ function showError(id, message) {
   }
   el.hidden = !message;
   el.textContent = message || "";
+  updateBookedFooter();
 }
 
 /**
@@ -430,13 +434,12 @@ function showScreen(name) {
 }
 
 /**
- * Shows the app-bar environment status and the fixture disclosure from public settings.
- * Test versus production stays visible beside the wordmark on every app screen.
+ * Shows the fixture disclosure from public settings.
+ * Environment stays in Settings, stored calls, and the diagnostic log.
  * Fixture mode, including a stored faketoken, shows the not-live-rates strip.
  */
 function applyBanners() {
   var settings = state.settings || {};
-  applyEnvironmentStatus(settings.environment);
   setHidden("banner-fixture", !settings.fixtures);
   var freightcomUsable = !!(settings.freightcomReady || settings.fixtures);
   setHidden("fc-missing", freightcomUsable);
@@ -450,21 +453,6 @@ function applyBanners() {
       ? "Autocomplete by Google Places"
       : "Places key is not set. Enter the address by hand.";
   }
-}
-
-/**
- * Writes sentence-case Test or Production into the app-bar status label.
- * Hidden until settings load. Production is not error-coloured.
- */
-function applyEnvironmentStatus(environment) {
-  var label = document.getElementById("env-indicator");
-  if (!label) {
-    return;
-  }
-  var production = environment === "production";
-  label.hidden = false;
-  label.textContent = production ? "Production" : "Test";
-  label.setAttribute("aria-label", production ? "Production environment" : "Test environment");
 }
 
 /**
@@ -1460,7 +1448,6 @@ function logOut() {
     state.token = "";
     sessionStorage.removeItem(TOKEN_KEY);
     showScreen("login");
-    setHidden("env-indicator", true);
     setHidden("banner-fixture", true);
     setHidden("nav-bar", true);
   });
@@ -2198,7 +2185,23 @@ function setPrintEnabled(enabled) {
 }
 
 /**
- * Updates the copies-rule footer and the labels selection summary.
+ * Hides the booked footer when no live processing, print, or error line is showing.
+ * Copies left the footer, so an empty strip and divider must not remain.
+ */
+function updateBookedFooter() {
+  var footer = document.getElementById("booked-footer");
+  if (!footer) {
+    return;
+  }
+  var note = document.getElementById("print-note");
+  var resume = document.getElementById("booked-resume");
+  var err = document.getElementById("booked-err");
+  var visible = (note && !note.hidden) || (resume && !resume.hidden) || (err && !err.hidden);
+  footer.hidden = !visible;
+}
+
+/**
+ * Updates the copies-rule line under the label rows and the labels selection summary.
  */
 function updateCopiesUi() {
   var panel = bookedPanel();
@@ -2387,6 +2390,7 @@ function renderLabelPreview(blob) {
 
 /**
  * Prints selected labels. Subset prints one copy each; all selected uses copies.
+ * A successful print shows the live print note in the booked footer.
  */
 function printLabels() {
   var panel = bookedPanel();
@@ -2402,6 +2406,7 @@ function printLabels() {
   note.textContent = (allSelected
     ? "Printing " + copies + " cop" + (copies === 1 ? "y" : "ies") + " of each label."
     : "Printing one copy of each selected box.") + " The next label waits until the print dialog closes.";
+  updateBookedFooter();
   var frame = document.getElementById("label-frame");
   var jobs = [];
   selected.forEach(function (index) {
@@ -3298,7 +3303,7 @@ function bindUi() {
   });
   document.getElementById("print-label").addEventListener("click", printLabels);
   /**
-   * Prints from the compact sticky action row above the bottom navigation.
+   * Prints from the compact toolbar action beside the Copies stepper.
    */
   document.getElementById("print-label-compact").addEventListener("click", printLabels);
   /**
