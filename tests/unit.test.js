@@ -113,6 +113,27 @@ describe("Freightcom mapping", function () {
     assert.equal(body.details.customs_data.products[0].sku_code, "TEE-1");
   });
   /**
+   * Rate and booking payloads never include deliver_to_post_office, even if a quote still carries the old flag.
+   */
+  it("omits the post-office field from rate and booking payloads", function () {
+    var quote = {
+      from: { street: "1 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Shipper" },
+      to: { street: "2 Main", city: "Montreal", province: "QC", postalCode: "H2Y2M4", country: "CA", name: "Recv" },
+      boxes: [{ weightKg: 1, lengthCm: 10, widthCm: 10, heightCm: 10, quantity: 1 }],
+      service: "parcel",
+      signatureRequired: true,
+      deliverToPostOffice: true,
+    };
+    var rateBody = mapper.rateRequest(quote);
+    var bookBody = mapper.shipmentRequest(quote, { paymentMethodId: "pay", pickup: "drop", attemptId: "attempt-po" }, { serviceId: "svc" });
+    assert.equal(Object.prototype.hasOwnProperty.call(rateBody.details.destination, "deliver_to_post_office"), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(bookBody.details.destination, "deliver_to_post_office"), false);
+    assert.equal(JSON.stringify(rateBody).indexOf("deliver_to_post_office"), -1);
+    assert.equal(JSON.stringify(bookBody).indexOf("deliver_to_post_office"), -1);
+    assert.equal(JSON.stringify(rateBody).indexOf("deliverToPostOffice"), -1);
+    assert.equal(JSON.stringify(bookBody).indexOf("deliverToPostOffice"), -1);
+  });
+  /**
    * Pickup windows go on pickup_details, and unique_id is reused for the same attempt.
    */
   it("puts pickup on pickup_details and reuses unique_id", function () {
