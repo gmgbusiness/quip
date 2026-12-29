@@ -1919,16 +1919,16 @@ describe("home navigation", function () {
   });
 
   /**
-   * Medium and expanded app bars carry Get a rate before Log and Settings.
+   * App bars at every width carry Get a rate then Settings. Log is not a top-level action.
    */
   it("adds a labelled Get a rate app-bar action", function () {
     var html = readPublic("index.html");
     var actions = html.match(/<div class="bar-actions" id="bar-actions">[\s\S]*?<\/div>/);
     assert.ok(actions);
     assert.match(actions[0], /id="open-rate" data-nav="rate"/);
-    assert.ok(actions[0].indexOf('id="open-rate"') < actions[0].indexOf('id="open-log"'));
-    assert.ok(actions[0].indexOf('id="open-log"') < actions[0].indexOf('id="open-settings"'));
-    assert.match(html, /id="nav-rate" data-nav="rate"/);
+    assert.ok(actions[0].indexOf('id="open-rate"') < actions[0].indexOf('id="open-settings"'));
+    assert.doesNotMatch(actions[0], /id="open-log"/);
+    assert.doesNotMatch(html, /id="nav-bar"/);
   });
 
   /**
@@ -1956,7 +1956,7 @@ describe("home navigation", function () {
     assert.match(js, /function openRateFromBrand\(\) \{\s*if \(state\.screen === "rate"\) \{\s*return;/);
     assert.match(js, /getElementById\("open-rate"\)\.addEventListener\("click", openRate\)/);
     assert.match(js, /getElementById\("brand-home"\)\.addEventListener\("click", openRateFromBrand\)/);
-    assert.match(js, /getElementById\("nav-rate"\)\.addEventListener\("click", openRate\)/);
+    assert.doesNotMatch(js, /getElementById\("nav-rate"\)/);
   });
 });
 
@@ -2164,5 +2164,101 @@ describe("remove box", function () {
     assert.match(js, /function keepSnackbarClearOfFocus/);
     assert.match(js, /heading\.tabIndex = -1/);
     assert.match(js, /focusAddBox\(\)/);
+  });
+});
+
+/**
+ * Issue 37: API log moves into Settings Diagnostics and compact bottom navigation goes away.
+ */
+describe("API log in Settings", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * Settings order is Appearance, Ship-from, API keys, Diagnostics, Default box, Save.
+   */
+  it("places the Diagnostics group after API keys and before Default box", function () {
+    var html = readPublic("index.html");
+    var settings = html.slice(html.indexOf('id="screen-settings"'), html.indexOf('id="screen-log"'));
+    assert.ok(settings.indexOf(">Appearance<") < settings.indexOf(">Ship-from addresses<"));
+    assert.ok(settings.indexOf(">Ship-from addresses<") < settings.indexOf(">API keys<"));
+    assert.ok(settings.indexOf(">API keys<") < settings.indexOf(">Diagnostics<"));
+    assert.ok(settings.indexOf(">Diagnostics<") < settings.indexOf(">Default box<"));
+    assert.ok(settings.indexOf(">Default box<") < settings.indexOf('id="save-settings"'));
+    assert.match(settings, /id="open-api-log"/);
+    assert.match(settings, />API log</);
+    assert.match(settings, /Freightcom and Places calls, newest first\. Keys redacted\./);
+  });
+
+  /**
+   * The Diagnostics row is one button. The chevron is decorative and hidden from AT.
+   */
+  it("makes the API log row one action with a decorative chevron", function () {
+    var html = readPublic("index.html");
+    var css = readPublic("css/app.css");
+    var row = html.match(/<button type="button" class="diag-row" id="open-api-log">[\s\S]*?<\/button>/);
+    assert.ok(row);
+    assert.match(row[0], /<md-icon class="diag-chevron" aria-hidden="true">chevron_right<\/md-icon>/);
+    assert.doesNotMatch(row[0], /<button[\s\S]*<button/);
+    assert.doesNotMatch(row[0], /tabindex="0"/);
+    assert.match(css, /\.diag-row \{[\s\S]*min-height: var\(--touch\);/);
+    assert.match(css, /\.diag-row \.list-row-support \{[\s\S]*overflow-wrap: anywhere;/);
+    assert.match(css, /\.diag-chevron \{[\s\S]*pointer-events: none;/);
+    var diagRule = css.match(/\.diag-row \{[\s\S]*?\}/);
+    assert.ok(diagRule);
+    assert.doesNotMatch(diagRule[0], /border-bottom/);
+  });
+
+  /**
+   * Log leaves the app bar and the compact bottom navigation is gone at every width.
+   */
+  it("drops Log from the app bar and removes the bottom navigation bar", function () {
+    var html = readPublic("index.html");
+    var css = readPublic("css/app.css");
+    var js = readPublic("js/app.js");
+    assert.doesNotMatch(html, /id="open-log"/);
+    assert.doesNotMatch(html, /id="nav-bar"/);
+    assert.doesNotMatch(html, /id="nav-log"/);
+    assert.doesNotMatch(css, /\.nav-bar/);
+    assert.doesNotMatch(js, /nav-bar/);
+    assert.match(css, /\.bar-actions \{[\s\S]*display: flex;/);
+    assert.match(html, /id="open-rate" data-nav="rate"/);
+    assert.match(html, /id="open-settings" data-nav="settings"/);
+  });
+
+  /**
+   * Log is a Settings child: Settings stays current, Back returns to Settings, edits stay.
+   */
+  it("keeps Settings selected on Log and returns Back to Settings", function () {
+    var js = readPublic("js/app.js");
+    assert.match(js, /if \(name === "log" \|\| name === "settings"\) \{\s*return "settings";/);
+    assert.match(js, /setHidden\("bar-back", name !== "customs" && name !== "rates" && name !== "booking" && name !== "log"\)/);
+    assert.match(js, /function returnFromLogToSettings\(\) \{\s*state\.restoreSettingsView = true;\s*showScreen\("settings"\);/);
+    assert.match(js, /if \(state\.screen === "log"\) \{\s*returnFromLogToSettings\(\);/);
+    assert.match(js, /if \(state\.screen === "log"\) \{\s*returnFromLogToSettings\(\);\s*return;/);
+    assert.match(js, /getElementById\("open-api-log"\)\.addEventListener\("click", openLog\)/);
+    assert.match(js, /state\.settingsScrollY = window\.scrollY \|\| 0;/);
+    assert.doesNotMatch(js, /state\.screen === "settings" \|\| state\.screen === "log"/);
+  });
+
+  /**
+   * Log filters, download, and the existing log screen markup stay in place.
+   */
+  it("leaves the API log screen filters and download unchanged", function () {
+    var html = readPublic("index.html");
+    var log = html.slice(html.indexOf('id="screen-log"'));
+    assert.match(log, /data-log-kind=""/);
+    assert.match(log, /data-log-kind="rate"/);
+    assert.match(log, /data-log-kind="book"/);
+    assert.match(log, /data-log-kind="poll"/);
+    assert.match(log, /data-log-kind="places"/);
+    assert.match(log, /data-log-kind="error"/);
+    assert.match(log, /id="download-log"/);
+    assert.match(log, /id="log-list"/);
+    assert.match(html, /id="banner-fixture"/);
   });
 });
