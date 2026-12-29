@@ -223,6 +223,27 @@ function clearFieldErrors(ids) {
 }
 
 /**
+ * Returns the booked-page helper API loaded from booked-panel.js.
+ */
+function bookedPanel() {
+  return window.QuipBookedPanel;
+}
+
+/**
+ * Returns true when a pointer or keyboard event landed on a print checkbox.
+ * composedPath is required because Material checkbox internals live in shadow DOM.
+ */
+function eventHitsCheckbox(event) {
+  var path = typeof event.composedPath === "function" ? event.composedPath() : [];
+  for (var i = 0; i < path.length; i++) {
+    if (path[i] && path[i].tagName === "MD-CHECKBOX") {
+      return true;
+    }
+  }
+  return !!(event.target && event.target.closest && event.target.closest("md-checkbox"));
+}
+
+/**
  * Shows a screen-level error paragraph and announces it through the live region.
  */
 function showError(id, message) {
@@ -1393,9 +1414,7 @@ function afterVerified() {
     var resumeId = storedShipmentId();
     if (resumeId) {
       showScreen("booked");
-      setText("booked-title", "Booking submitted");
-      setText("booked-ref", "Waiting for the label…");
-      setHidden("booked-resume", false);
+      renderBookedWaiting();
       return pollShipment(resumeId, 0);
     }
     showScreen("rate");
@@ -2026,9 +2045,7 @@ function confirmBooking() {
     rememberShipment(started.id);
     showScreen("booked");
     setProgress("book-progress", true);
-    setText("booked-title", "Booking submitted");
-    setText("booked-ref", "Waiting for the label…");
-    setHidden("booked-resume", false);
+    renderBookedWaiting();
     return pollShipment(started.id, 0);
   }).catch(function (err) {
     state.bookingInFlight = false;
@@ -2088,13 +2105,13 @@ function pollShipment(id, attempt) {
     if (payload.status === "failed") {
       state.bookingInFlight = false;
       setProgress("book-progress", false);
+      renderBookedWaiting();
+      setHidden("booked-resume", true);
       showError("booked-err", "Booking failed");
       return;
     }
     if (attempt + 1 >= MAX_POLLS) {
-      setText("booked-title", "Booking submitted");
-      setText("booked-ref", "Waiting for the label…");
-      setHidden("booked-resume", false);
+      renderBookedWaiting();
       showError("booked-err", "");
     }
     var delay = attempt + 1 >= MAX_POLLS ? 3000 : POLL_MS;
@@ -2115,47 +2132,200 @@ function pollShipment(id, attempt) {
 }
 
 /**
- * Renders the booked confirmation and white label preview.
+ * Shows the processing header and empty work panel while labels are not ready.
+ * The centred confirmation card is not used.
+ */
+function renderBookedWaiting() {
+  setHidden("booked-check", true);
+  setText("booked-title", "Booking submitted");
+  setText("booked-support", "Waiting for the label…");
+  setText("booked-ref", "");
+  setText("booked-carrier", "");
+  setText("booked-pick-label", "Pickup");
+  setText("booked-pick", "");
+  setHidden("bol", true);
+  setHidden("customs-doc", true);
+  setPrintEnabled(false);
+  state.selectedBoxes = [];
+  var rows = document.getElementById("label-rows");
+  if (rows) {
+    rows.innerHTML = "";
+  }
+  setText("label-summary", "");
+  setText("label-pos", "1 of 1");
+  setHidden("booked-resume", false);
+  setHidden("print-note", true);
+}
+
+/**
+ * Enables or disables both Print label buttons while a booking is processing.
+ */
+function setPrintEnabled(enabled) {
+  var expanded = document.getElementById("print-label");
+  var compact = document.getElementById("print-label-compact");
+  if (expanded) {
+    expanded.disabled = !enabled;
+  }
+  if (compact) {
+    compact.disabled = !enabled;
+  }
+}
+
+/**
+ * Updates the copies-rule footer and the labels selection summary.
+ */
+function updateCopiesUi() {
+  var panel = bookedPanel();
+  setText("copies-rule", panel.copiesRuleText(state.selectedBoxes));
+  setText("label-summary", state.selectedBoxes.length ? panel.labelSummary(state.selectedBoxes) : "");
+}
+
+/**
+ * Syncs Previewing/Ready text, selected-row state, and accessible names with the preview.
+ */
+function syncLabelRows() {
+  var panel = bookedPanel();
+  $all(".label-row").forEach(function (row) {
+    var index = parseInt(row.getAttribute("data-box-row"), 10);
+    var previewing = index === state.labelIndex;
+    var selected = !!state.selectedBoxes[index];
+    row.classList.toggle("previewing", previewing);
+    if (previewing) {
+      row.setAttribute("aria-current", "true");
+    } else {
+      row.removeAttribute("aria-current");
+    }
+    row.setAttribute("aria-label", panel.labelRowName(index, selected, previewing));
+    var status = row.querySelector(".label-status");
+    if (status) {
+      status.textContent = panel.labelStatus(previewing);
+    }
+    var checkbox = row.querySelector("md-checkbox");
+    if (checkbox && checkbox.checked !== selected) {
+      checkbox.checked = selected;
+    }
+  });
+}
+
+/**
+ * Builds one print-selection row per box. Row activation previews; the checkbox does not.
+ */
+function renderLabelRows() {
+  var root = document.getElementById("label-rows");
+  var panel = bookedPanel();
+  if (!root) {
+    return;
+  }
+  root.innerHTML = "";
+  state.selectedBoxes.forEach(function (selected, index) {
+    var boxNumber = index + 1;
+    var row = document.createElement("div");
+    row.className = "label-row";
+    row.setAttribute("role", "row");
+    row.setAttribute("tabindex", "0");
+    row.setAttribute("data-box-row", String(index));
+    row.innerHTML =
+      '<span role="cell" class="label-print-cell"></span>' +
+      '<span role="cell">Box ' + boxNumber + "</span>" +
+      '<span role="cell">Label ' + boxNumber + "</span>" +
+      '<span role="cell" class="label-status">' + panel.labelStatus(index === state.labelIndex) + "</span>" +
+      '<span role="cell" class="label-chevron" aria-hidden="true"><md-icon>chevron_right</md-icon></span>';
+    var checkbox = document.createElement("md-checkbox");
+    checkbox.checked = selected;
+    checkbox.setAttribute("touch-target", "wrapper");
+    checkbox.setAttribute("aria-label", "Print Box " + boxNumber);
+    /**
+     * Keeps checkbox activation from also previewing the row.
+     */
+    checkbox.addEventListener("click", function (event) {
+      event.stopPropagation();
+      /**
+       * Reads the toggled checkbox after Material updates checked, without changing preview.
+       */
+      window.setTimeout(function () {
+        var idx = parseInt(row.getAttribute("data-box-row"), 10);
+        state.selectedBoxes[idx] = !!checkbox.checked;
+        updateCopiesUi();
+        syncLabelRows();
+      }, 0);
+    });
+    /**
+     * Toggles print selection without changing the previewed label.
+     */
+    checkbox.addEventListener("change", function (event) {
+      event.stopPropagation();
+      var idx = parseInt(row.getAttribute("data-box-row"), 10);
+      state.selectedBoxes[idx] = !!event.currentTarget.checked;
+      updateCopiesUi();
+      syncLabelRows();
+    });
+    row.querySelector(".label-print-cell").appendChild(checkbox);
+    /**
+     * Previews this box label. Print selection stays on the checkbox.
+     */
+    row.addEventListener("click", function (event) {
+      if (eventHitsCheckbox(event)) {
+        return;
+      }
+      showLabel(index);
+    });
+    /**
+     * Lets keyboard users preview the focused row with Enter or Space.
+     */
+    row.addEventListener("keydown", function (event) {
+      if (eventHitsCheckbox(event)) {
+        return;
+      }
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        showLabel(index);
+      }
+    });
+    root.appendChild(row);
+  });
+  syncLabelRows();
+}
+
+/**
+ * Renders the booked header, work panel, label rows, and white label preview.
  */
 function renderBooked() {
   var shipment = state.shipment;
-  setText("booked-title", "Shipment booked");
-  setText("booked-ref", (shipment.reference || "") + " - " + (shipment.carrier || ""));
+  var panel = bookedPanel();
   var booking = (shipment.payload && shipment.payload.booking) || {};
-  setText("booked-pick", booking.pickup === "drop" ? "Drop-off" : "Pickup " + (booking.readyTime || "") + "-" + (booking.closingTime || ""));
+  setHidden("booked-check", false);
+  setText("booked-title", "Shipment booked");
+  setText("booked-support", panel.supportLine(shipment.reference, shipment.carrier, booking));
+  setText("booked-ref", shipment.reference || "");
+  setText("booked-carrier", shipment.carrier || "");
+  setText("booked-pick-label", booking.pickup === "drop" ? "Drop-off" : "Pickup");
+  setText("booked-pick", panel.pickupFieldValue(booking));
   var count = shipment.labelCount || 1;
   state.labelIndex = 0;
   state.selectedBoxes = [];
-  var chips = document.getElementById("box-chips");
-  chips.innerHTML = "";
   for (var i = 0; i < count; i++) {
     state.selectedBoxes.push(true);
-    var chip = document.createElement("md-filter-chip");
-    chip.label = "Box " + (i + 1);
-    chip.selected = true;
-    chip.setAttribute("data-box-chip", String(i));
-    /**
-     * Toggles whether this box is included in the print job.
-     */
-    chip.addEventListener("click", function (event) {
-      var idx = parseInt(event.currentTarget.getAttribute("data-box-chip"), 10);
-      state.selectedBoxes[idx] = event.currentTarget.selected;
-    });
-    chips.appendChild(chip);
   }
   setHidden("bol", !shipment.hasBol);
   setHidden("customs-doc", !shipment.hasCustoms);
+  setPrintEnabled(true);
+  setHidden("booked-resume", true);
+  showError("booked-err", "");
+  updateCopiesUi();
+  renderLabelRows();
   showLabel(0);
 }
 
 /**
- * Shows one 4x6 label in the white preview.
+ * Shows one 4x6 label in the white preview and marks that box as Previewing.
  * Clears the print onload handler so reloading the preview does not open the print dialog.
+ * Previous/next and row activation share this path so the Previewing row stays in sync.
  */
 function showLabel(index) {
   var count = (state.shipment && state.shipment.labelCount) || 1;
   state.labelIndex = Math.max(0, Math.min(index, count - 1));
   setText("label-pos", (state.labelIndex + 1) + " of " + count);
+  syncLabelRows();
   var frame = document.getElementById("label-frame");
   frame.onload = null;
   apiBlob("/api/quip/shipments/" + state.shipment.id + "/documents/label?index=" + state.labelIndex).then(function (blob) {
@@ -2193,18 +2363,14 @@ function renderLabelPreview(blob) {
  * Prints selected labels. Subset prints one copy each; all selected uses copies.
  */
 function printLabels() {
-  var selected = [];
-  state.selectedBoxes.forEach(function (on, index) {
-    if (on) {
-      selected.push(index);
-    }
-  });
+  var panel = bookedPanel();
+  var selected = panel.selectedIndexes(state.selectedBoxes);
   if (!selected.length) {
     showError("booked-err", "Select at least one box to print.");
     return;
   }
-  var allSelected = selected.length === state.selectedBoxes.length;
-  var copies = allSelected ? Math.max(1, parseInt(fieldValue("copies"), 10) || 1) : 1;
+  var allSelected = panel.allSelected(state.selectedBoxes);
+  var copies = panel.printCopyCount(state.selectedBoxes, fieldValue("copies"));
   var note = document.getElementById("print-note");
   note.hidden = false;
   note.textContent = (allSelected
@@ -3056,6 +3222,10 @@ function bindUi() {
     setFieldValue("copies", String((parseInt(fieldValue("copies"), 10) || 1) + 1));
   });
   document.getElementById("print-label").addEventListener("click", printLabels);
+  /**
+   * Prints from the compact sticky action row above the bottom navigation.
+   */
+  document.getElementById("print-label-compact").addEventListener("click", printLabels);
   /**
    * Opens the stored bill of lading PDF.
    */
