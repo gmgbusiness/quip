@@ -43,7 +43,6 @@
       <span class="step" id="step"></span>
       <div class="bar-actions" id="bar-actions">
         <button type="button" class="bar-text" id="open-rate" data-nav="rate" aria-current="page">Get a rate</button>
-        <button type="button" class="bar-text" id="open-log" data-nav="log">Log</button>
         <button type="button" class="bar-text" id="open-settings" data-nav="settings">Settings</button>
         <!-- TEMPORARY (issue 18): logout is commented out so testing can proceed without sign-in. Restore by uncommenting.
         <md-icon-button id="logout" aria-label="Log out" type="button">
@@ -439,6 +438,17 @@
         </div>
       </div>
       <div class="group">
+        <p class="group-label">Diagnostics</p>
+        <!-- Whole row is one navigation action. The chevron is decorative only. -->
+        <button type="button" class="diag-row" id="open-api-log">
+          <span class="diag-row-text">
+            <span class="list-row-title">API log</span>
+            <span class="list-row-support">Freightcom and Places calls, newest first. Keys redacted.</span>
+          </span>
+          <md-icon class="diag-chevron" aria-hidden="true">chevron_right</md-icon>
+        </button>
+      </div>
+      <div class="group">
         <p class="group-label">Default box</p>
         <div class="dims">
           <md-outlined-text-field id="def-weight" label="Weight kg" required no-asterisk></md-outlined-text-field>
@@ -476,21 +486,6 @@
       </div>
     </section>
   </main>
-
-  <nav class="nav-bar" id="nav-bar" aria-label="Primary">
-    <button type="button" class="nav-item" id="nav-rate" data-nav="rate" aria-current="page">
-      <md-icon>local_shipping</md-icon>
-      <span>Get a rate</span>
-    </button>
-    <button type="button" class="nav-item" id="nav-log" data-nav="log">
-      <md-icon>history</md-icon>
-      <span>Log</span>
-    </button>
-    <button type="button" class="nav-item" id="nav-settings" data-nav="settings">
-      <md-icon>settings</md-icon>
-      <span>Settings</span>
-    </button>
-  </nav>
 
   <div class="snackbar" id="snackbar" role="status" aria-live="polite" hidden></div>
 

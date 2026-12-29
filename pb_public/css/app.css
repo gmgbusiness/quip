@@ -5,8 +5,8 @@
             https://m3.material.io/foundations/layout/breakpoints/medium
             https://m3.material.io/components/text-fields/guidelines
    Compact windows use 16dp margins; medium and wider use 24dp.
-   Compact windows under 600px use labelled bottom navigation.
-   Medium and expanded windows use the top app bar only. No navigation rail.
+   Compact, medium, and expanded windows use the labelled top app bar actions.
+   There is no bottom navigation bar and no navigation rail.
    Top app bar is not shipped in Material Web 2.0. This header uses --md-sys-color-*. */
 
 .sr {
@@ -75,7 +75,7 @@
 }
 
 .bar-actions {
-  display: none;
+  display: flex;
   gap: var(--space-1);
   margin-left: var(--space-2);
   flex-shrink: 0;
@@ -102,7 +102,7 @@
 
 .brand:focus-visible,
 .bar-text:focus-visible,
-.nav-item:focus-visible,
+.diag-row:focus-visible,
 .segmented button:focus-visible,
 .rate:focus-visible,
 .combo-option:focus-visible,
@@ -125,53 +125,6 @@
 .fixture-strip md-icon {
   color: var(--md-sys-color-on-surface-variant);
   flex-shrink: 0;
-}
-
-.nav-bar {
-  display: none;
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  height: var(--nav-height);
-  padding: 8px 8px 12px;
-  background: var(--md-sys-color-surface-container);
-  color: var(--md-sys-color-on-surface);
-}
-
-.nav-item {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: var(--touch);
-  border: 0;
-  background: transparent;
-  color: var(--md-sys-color-on-surface-variant);
-  font: inherit;
-  font-size: var(--type-support);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.nav-item md-icon {
-  width: 64px;
-  height: 32px;
-  border-radius: var(--md-sys-shape-corner-full);
-  color: inherit;
-}
-
-.nav-item[aria-current="page"] {
-  color: var(--md-sys-color-on-secondary-container);
-}
-
-.nav-item[aria-current="page"] md-icon {
-  background: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
-  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
 }
 
 main {
@@ -336,6 +289,44 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+}
+
+/* Single Diagnostics row: one action, 48px minimum, wrapping supporting text, no divider. */
+.diag-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--touch);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.diag-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.diag-row .list-row-support {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.diag-chevron {
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
 }
 
 .key-actions .clear-key {
@@ -1075,16 +1066,16 @@ md-dialog md-outlined-text-field {
     height: 16px;
   }
 
-  .nav-bar {
-    display: flex;
+  .step {
+    display: none;
   }
 
-  body {
-    padding-bottom: var(--nav-height);
+  .bar-actions {
+    margin-left: auto;
   }
 
-  .snackbar {
-    bottom: calc(var(--nav-height) + 12px);
+  .bar-text {
+    padding: 0 8px;
   }
 
   .snackbar-top {
@@ -1156,10 +1147,6 @@ md-dialog md-outlined-text-field {
 }
 
 @media (min-width: 600px) {
-  .bar-actions {
-    display: flex;
-  }
-
   .step {
     margin-left: auto;
   }

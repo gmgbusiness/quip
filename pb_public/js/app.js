@@ -39,6 +39,8 @@ var state = {
   logKind: "",
   logEntries: [],
   logOpenId: "",
+  settingsScrollY: 0,
+  restoreSettingsView: false,
   destParse: { applied: false, handEdited: {}, applying: false },
   fromParse: { applied: false, handEdited: {}, applying: false },
   rateSubmitted: false,
@@ -572,19 +574,18 @@ function whenMaterialReady() {
 
 /**
  * Returns the navigation destination for a screen. Flow screens keep Get a rate.
+ * Log is reached from Settings, so Settings stays the current destination.
  */
 function navDestination(name) {
-  if (name === "log") {
-    return "log";
-  }
-  if (name === "settings") {
+  if (name === "log" || name === "settings") {
     return "settings";
   }
   return "rate";
 }
 
 /**
- * Marks compact bottom navigation and expanded app-bar actions as selected.
+ * Marks the labelled app-bar actions as selected. Compact windows use the same actions.
+ * aria-current is set on at most one action.
  */
 function updateNavigation(name) {
   var dest = navDestination(name);
@@ -599,9 +600,12 @@ function updateNavigation(name) {
 }
 
 /**
- * Switches the visible screen and updates the top bar and navigation.
+ * Switches the visible screen and updates the top bar and selected actions.
+ * Returning from Log to Settings can keep the previous Settings scroll position.
  */
 function showScreen(name) {
+  var restoreSettings = name === "settings" && state.restoreSettingsView;
+  state.restoreSettingsView = false;
   state.screen = name;
   $all(".screen").forEach(function (section) {
     section.hidden = section.getAttribute("data-screen") !== name;
@@ -609,8 +613,7 @@ function showScreen(name) {
   // TEMPORARY (issue 18): login screens are commented out, so the app bar stays available.
   var authed = name !== "login" && name !== "2fa";
   setHidden("bar-actions", !authed);
-  setHidden("nav-bar", !authed);
-  setHidden("bar-back", name !== "customs" && name !== "rates" && name !== "booking");
+  setHidden("bar-back", name !== "customs" && name !== "rates" && name !== "booking" && name !== "log");
   var steps = {
     rate: "Step 1 of 2",
     customs: "Step 1 of 2",
@@ -622,7 +625,11 @@ function showScreen(name) {
   };
   setText("step", steps[name] || "");
   updateNavigation(name);
-  window.scrollTo(0, 0);
+  if (restoreSettings) {
+    window.scrollTo(0, state.settingsScrollY || 0);
+  } else {
+    window.scrollTo(0, 0);
+  }
   updateAppBarScroll();
 }
 
@@ -1680,7 +1687,6 @@ function logOut() {
     sessionStorage.removeItem(TOKEN_KEY);
     showScreen("login");
     setHidden("banner-fixture", true);
-    setHidden("nav-bar", true);
   });
 }
  */
@@ -3407,22 +3413,28 @@ function bindUi() {
   document.getElementById("logout").addEventListener("click", logOut);
   */
   /**
-   * Opens Settings from the app bar or compact navigation.
+   * Opens Settings from the app bar. Returning from Log keeps unsaved Settings edits.
    */
   function openSettings() {
+    if (state.screen === "log") {
+      returnFromLogToSettings();
+      return;
+    }
     fillSettingsForm();
     showScreen("settings");
   }
   /**
-   * Opens the diagnostic API log from the app bar or compact navigation.
+   * Opens the diagnostic API log from the Settings Diagnostics row.
+   * Remembers Settings scroll so Back can restore it.
    */
   function openLog() {
+    state.settingsScrollY = window.scrollY || 0;
     showScreen("log");
     hideSnackbar();
     loadApiLog();
   }
   /**
-   * Returns to Get a rate from compact navigation or the app-bar Get a rate action.
+   * Returns to Get a rate from the app-bar Get a rate action.
    * Preserves the in-progress quote form and does not reset the shipment.
    */
   function openRate() {
@@ -3439,12 +3451,9 @@ function bindUi() {
     openRate();
   }
   document.getElementById("open-settings").addEventListener("click", openSettings);
-  document.getElementById("open-log").addEventListener("click", openLog);
+  document.getElementById("open-api-log").addEventListener("click", openLog);
   document.getElementById("open-rate").addEventListener("click", openRate);
   document.getElementById("brand-home").addEventListener("click", openRateFromBrand);
-  document.getElementById("nav-settings").addEventListener("click", openSettings);
-  document.getElementById("nav-log").addEventListener("click", openLog);
-  document.getElementById("nav-rate").addEventListener("click", openRate);
   document.getElementById("download-log").addEventListener("click", downloadApiLog);
   $all("md-filter-chip[data-log-kind]").forEach(function (chip) {
     /**
@@ -3655,11 +3664,21 @@ function bindUi() {
 }
 
 /**
+ * Returns from Log to Settings without reloading the Settings form.
+ * Unsaved edits stay in the fields. Scroll is restored by showScreen.
+ */
+function returnFromLogToSettings() {
+  state.restoreSettingsView = true;
+  showScreen("settings");
+}
+
+/**
  * Returns from nested screens using the top-bar Back action.
+ * Log is a secondary screen reached from Settings, so Back returns there.
  */
 function goBack() {
-  if (state.screen === "settings" || state.screen === "log") {
-    showScreen("rate");
+  if (state.screen === "log") {
+    returnFromLogToSettings();
   } else if (state.screen === "customs") {
     showScreen("rate");
   } else if (state.screen === "rates") {
