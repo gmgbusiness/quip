@@ -5,8 +5,25 @@
 
 var TOKEN_KEY = "quip.token";
 var SHIPMENT_KEY = "quip.shipmentId";
+var FORM_WIPE_KEY = "quip.formWiped";
+var wipingForm = false;
 var POLL_MS = 1000;
 var MAX_POLLS = 20;
+/**
+ * Destination structured fields wiped by New shipment from the label page.
+ * Country is restored to Canada after the wipe. Ship-from is not in this list.
+ */
+var DEST_FIELD_IDS = [
+  "to-name",
+  "to-company",
+  "to-phone",
+  "to-email",
+  "to-address",
+  "to-unit",
+  "to-postal",
+  "to-city",
+  "to-province",
+];
 
 var state = {
   token: sessionStorage.getItem(TOKEN_KEY) || "",
@@ -1003,6 +1020,7 @@ function defaultBox() {
  * and neighbouring boxes separate by the 24px group gap on #boxes.
  * Two or more boxes add a header row: Box N at left, Remove box at right.
  * DOM order is header, dimensions, Quantity. One box omits the header.
+ * A measurement edit after a label-page wipe starts a new in-progress shipment.
  */
 function renderBoxes() {
   var root = document.getElementById("boxes");
@@ -1057,6 +1075,9 @@ function renderBoxes() {
     field.addEventListener("input", function () {
       var i = parseInt(field.getAttribute("data-box"), 10);
       state.boxes[i][field.getAttribute("data-field")] = field.value;
+      if (!wipingForm) {
+        forgetFormWipe();
+      }
     });
   });
 }
@@ -1734,6 +1755,8 @@ function recordVisit() {
 /**
  * Loads app data and opens New shipment.
  * TEMPORARY (issue 18): boot calls this directly while login is commented out.
+ * After a label-page wipe, refresh re-applies the empty destination form and
+ * does not resume a leftover shipment hash.
  */
 function afterVerified() {
   recordVisit();
@@ -1745,10 +1768,13 @@ function afterVerified() {
     return fillCountrySelect();
   }).then(function () {
     var resumeId = storedShipmentId();
-    if (resumeId) {
+    if (resumeId && !formWasWiped()) {
       showScreen("booked");
       renderBookedWaiting();
       return pollShipment(resumeId, 0);
+    }
+    if (formWasWiped()) {
+      applyWipedShipmentForm();
     }
     showScreen("rate");
   });
@@ -2466,10 +2492,18 @@ function storedShipmentId() {
 
 /**
  * Polls booking status until labels are stored.
+ * Stops when New shipment has forgotten this ID so a late poll cannot restore
+ * the label page, copies, or booking state.
  */
 function pollShipment(id, attempt) {
+  if (storedShipmentId() !== id) {
+    return Promise.resolve();
+  }
   rememberShipment(id);
   return api("GET", "/api/quip/shipments/" + id).then(function (payload) {
+    if (storedShipmentId() !== id) {
+      return;
+    }
     if (payload.status === "booked") {
       state.shipment = payload;
       state.bookingInFlight = false;
@@ -2479,6 +2513,9 @@ function pollShipment(id, attempt) {
       return;
     }
     if (payload.status === "failed") {
+      if (storedShipmentId() !== id) {
+        return;
+      }
       state.bookingInFlight = false;
       setProgress("book-progress", false);
       renderBookedWaiting();
@@ -2492,9 +2529,15 @@ function pollShipment(id, attempt) {
     }
     var delay = attempt + 1 >= MAX_POLLS ? 3000 : POLL_MS;
     return wait(delay).then(function () {
+      if (storedShipmentId() !== id) {
+        return;
+      }
       return pollShipment(id, attempt + 1);
     });
   }).catch(function (err) {
+    if (storedShipmentId() !== id) {
+      return;
+    }
     if (err.status === 404) {
       forgetShipment();
       showError("booked-err", "That shipment is no longer available.");
@@ -2502,6 +2545,9 @@ function pollShipment(id, attempt) {
     }
     showError("booked-err", err.message || "Booking failed");
     return wait(3000).then(function () {
+      if (storedShipmentId() !== id) {
+        return;
+      }
       return pollShipment(id, attempt + 1);
     });
   });
@@ -2835,22 +2881,204 @@ function openDocument(kind) {
 }
 
 /**
- * Resets the quote flow for a new shipment.
+ * Clears destination structured fields and their errors for address reentry.
+ * Country returns to Canada. Ship-from selection is left unchanged.
+ * Parse applying is set so programmatic clears do not mark fields hand-edited.
  */
-function newShipment() {
+function clearDestinationFields() {
+  state.destParse.applying = true;
+  DEST_FIELD_IDS.forEach(function (id) {
+    setFieldValue(id, "");
+    setFieldError(id, "");
+  });
+  setFieldValue("to-country", "CA");
+  setFieldError("to-country-input", "");
+  setFieldError("to-email", "");
+  showError("rate-err", "");
+  showError("places-err", "");
+  setHidden("places-list", true);
+  closeCountryList();
+  state.destParse.applying = false;
+}
+
+/**
+ * Clears the destination paste textarea and parse residue flags.
+ * A later blur must not refill wiped structured fields from leftover paste text.
+ */
+function clearPasteAddress() {
+  setFieldValue("to-paste", "");
+  var field = document.getElementById("to-paste");
+  if (field) {
+    field.error = false;
+    field.errorText = "";
+  }
+  state.destParse = { applied: false, handEdited: {}, applying: false };
+}
+
+/**
+ * Resets the box list to one empty box with the same starting measurements as a fresh form.
+ * Dimensions and weight return to the empty-box zeros. Undo state is dropped.
+ */
+function clearBoxes() {
+  state.boxes = [defaultBox()];
+  state.pendingBoxUndo = null;
+  renderBoxes();
+}
+
+/**
+ * Clears selected rate, shipment id, label preview, copies, and booking fields.
+ * Ship-from selection, Settings, API keys, and the diagnostic log are not touched.
+ */
+function clearRatesAndBooking() {
   state.quote = null;
   state.rates = [];
   state.selectedRate = null;
   state.shipment = null;
   state.products = [];
-  state.boxes = [defaultBox()];
-  state.pendingBoxUndo = null;
   state.bookingAttemptId = "";
   state.bookingInFlight = false;
+  state.labelIndex = 0;
+  state.selectedBoxes = [];
+  state.paymentMethod = null;
+  state.paymentMethods = [];
+  state.paymentLoading = false;
+  state.rateSubmitted = false;
+  state.customsSubmitted = false;
+  state.bookingSubmitted = false;
+  state.ratesBusy = false;
+  state.duties = "ddp";
+  state.pickup = "pickup";
   forgetShipment();
   hideSnackbar();
-  renderBoxes();
+  setFieldValue("copies", "1");
+  setFieldValue("order-ref", "");
+  setFieldValue("declared-value", "");
+  setFieldValue("ready-time", "14h");
+  setFieldValue("closing-time", "17h");
+  var insurance = document.getElementById("insurance");
+  if (insurance) {
+    insurance.checked = true;
+  }
+  selectSegment(document.getElementById("duty-group"), "data-duty", "ddp", function (value) {
+    state.duties = value;
+  });
+  selectSegment(document.getElementById("pick-group"), "data-pick", "pickup", function (value) {
+    state.pickup = value;
+    setHidden("times", value !== "pickup");
+  });
+  var rateList = document.getElementById("rate-list");
+  if (rateList) {
+    rateList.innerHTML = "";
+  }
+  var products = document.getElementById("products");
+  if (products) {
+    products.innerHTML = "";
+  }
+  clearLabelPreview();
+  renderBookedWaiting();
+  showError("rates-err", "");
+  showError("book-err", "");
+  showError("customs-err", "");
+  showError("booked-err", "");
+}
+
+/**
+ * Drops the previous label canvas and print frame so a later booking cannot flash a stale PDF.
+ */
+function clearLabelPreview() {
+  var canvas = document.getElementById("label-canvas");
+  var frame = document.getElementById("label-frame");
+  if (canvas) {
+    var context = canvas.getContext("2d");
+    if (context) {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+  if (frame) {
+    frame.onload = null;
+    frame.removeAttribute("src");
+  }
+}
+
+/**
+ * Records that the label-page New shipment wipe ran, so refresh and Back
+ * cannot restore destination, paste, box, or booking data from this session.
+ */
+function rememberFormWipe() {
+  try {
+    sessionStorage.setItem(FORM_WIPE_KEY, "1");
+  } catch (err) {
+    // sessionStorage may be unavailable; the in-memory wipe still ran.
+  }
+}
+
+/**
+ * Returns whether this session still holds a label-page form wipe.
+ */
+function formWasWiped() {
+  try {
+    return sessionStorage.getItem(FORM_WIPE_KEY) === "1";
+  } catch (err) {
+    return false;
+  }
+}
+
+/**
+ * Drops the wipe flag after the user starts a new destination so a later
+ * in-progress refresh is not treated as the post-label empty form.
+ */
+function forgetFormWipe() {
+  try {
+    sessionStorage.removeItem(FORM_WIPE_KEY);
+  } catch (err) {
+    // sessionStorage may be unavailable.
+  }
+}
+
+/**
+ * Re-applies the label-page wipe after refresh or Back so wiped address data
+ * cannot return from bfcache or browser form restoration.
+ * wipingForm blocks change handlers from dropping the session wipe flag.
+ */
+function applyWipedShipmentForm() {
+  wipingForm = true;
+  clearDestinationFields();
+  clearPasteAddress();
+  clearBoxes();
+  clearRatesAndBooking();
+  rememberFormWipe();
+  wipingForm = false;
+}
+
+/**
+ * Focuses the first required destination field after New shipment wipe.
+ * Paste address stays optional, so Recipient name is the reentry start.
+ */
+function focusFirstAddressField() {
+  var field = document.getElementById("to-name");
+  if (field && typeof field.focus === "function") {
+    field.focus();
+  }
+}
+
+/**
+ * Starts a new shipment from the booked label page.
+ * Destination, paste, boxes, rates, and booking/label state are wiped.
+ * Ship-from selection and Settings stay. The app-bar New shipment action
+ * still returns to the in-progress form without this wipe.
+ */
+function newShipment() {
+  wipingForm = true;
+  clearDestinationFields();
+  clearPasteAddress();
+  clearBoxes();
+  clearRatesAndBooking();
+  rememberFormWipe();
+  wipingForm = false;
   showScreen("rate");
+  focusFirstAddressField();
 }
 
 /**
@@ -3747,10 +3975,49 @@ function bindOtp() {
  */
 
 /**
+ * Drops the wipe flag when the user starts a new destination, paste, or box entry.
+ */
+function bindWipedFormInput(field) {
+  if (!field) {
+    return;
+  }
+  /**
+   * Treats the first edit after a label-page wipe as a new in-progress shipment.
+   */
+  function onEdit() {
+    if (wipingForm) {
+      return;
+    }
+    forgetFormWipe();
+  }
+  field.addEventListener("input", onEdit);
+  field.addEventListener("change", onEdit);
+}
+
+/**
+ * Re-applies a label-page wipe when Back restores this document from bfcache.
+ * Refresh is handled in afterVerified through the session wipe flag.
+ */
+function bindWipedFormRestore() {
+  /**
+   * Clears resurrected destination values after a persisted Back navigation.
+   */
+  function onPageShow(event) {
+    if (!event.persisted || !formWasWiped()) {
+      return;
+    }
+    applyWipedShipmentForm();
+    showScreen("rate");
+  }
+  window.addEventListener("pageshow", onPageShow);
+}
+
+/**
  * Wires every control after Material Web is defined.
  * Light-only boot clears any leftover quip-theme value.
  * After destination parse is bound, the Paste address textarea is
  * content-sized so Material percentage heights cannot collapse the outline.
+ * Wipe guards keep a label-page New shipment from restoring address data.
  */
 function bindUi() {
   /*
@@ -3895,8 +4162,10 @@ function bindUi() {
   });
   /**
    * Adds another kg/cm box row. Header rows and Remove box return at two boxes.
+   * Adding a box after a label-page wipe starts a new in-progress shipment.
    */
   document.getElementById("add-box").addEventListener("click", function () {
+    forgetFormWipe();
     state.boxes.push(defaultBox());
     renderBoxes();
   });
@@ -4019,6 +4288,10 @@ function bindUi() {
   document.getElementById("to-address").addEventListener("input", onAddressInput);
   bindCityAutofillClean(document.getElementById("to-city"), document.getElementById("to-province"));
   bindDestParse();
+  DEST_FIELD_IDS.concat(["to-paste", "to-country-input"]).forEach(function (id) {
+    bindWipedFormInput(document.getElementById(id));
+  });
+  bindWipedFormRestore();
   /**
    * Content-sizes the destination Paste address textarea after boot.
    */
