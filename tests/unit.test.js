@@ -2800,3 +2800,109 @@ describe("paste address textarea height", function () {
     assert.match(js, /field\.addEventListener\("focusout"/);
   });
 });
+
+/**
+ * Issue 51: restore screen title h1 headers and the required-convention line
+ * to the pre-removal wording, type scale, and rhythm.
+ */
+describe("issue 51 restore screen titles", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * All nine listed screens carry the former title h1, including commented sign-in markup.
+   */
+  it("restores every listed screen title h1", function () {
+    var html = readPublic("index.html");
+    assert.match(html, /<h1 class="md-typescale-headline-small">Sign in<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Two-factor code<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">New shipment<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Customs<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Rates<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Booking details<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Settings<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">API log<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Visitors<\/h1>/);
+  });
+
+  /**
+   * New shipment, Customs, and Booking details show the required-convention line under the title.
+   * The inline ship-from address form keeps the same line, matching pre-removal main.
+   */
+  it("restores the required-convention lines", function () {
+    var html = readPublic("index.html");
+    var js = readPublic("js/app.js");
+    var rate = html.slice(html.indexOf('id="screen-rate"'), html.indexOf('id="screen-customs"'));
+    var customs = html.slice(html.indexOf('id="screen-customs"'), html.indexOf('id="screen-rates"'));
+    var booking = html.slice(html.indexOf('id="screen-booking"'), html.indexOf('id="screen-booked"'));
+    assert.match(rate, /<h1 class="md-typescale-headline-small">New shipment<\/h1>\s*<p class="support">Required unless marked optional\.<\/p>/);
+    assert.match(customs, /<h1 class="md-typescale-headline-small">Customs<\/h1>\s*<p class="support">Required unless marked optional\.<\/p>/);
+    assert.match(booking, /<h1 class="md-typescale-headline-small">Booking details<\/h1>\s*<p class="support">Required unless marked optional\.<\/p>/);
+    assert.equal((html.match(/Required unless marked optional\./g) || []).length, 3);
+    assert.match(js, /'<p class="support">Required unless marked optional\.<\/p>'/);
+  });
+
+  /**
+   * New shipment title and required line sit in screen-head, then Ship from, matching the issue mock-up.
+   */
+  it("places the New shipment title and required line above Ship from", function () {
+    var html = readPublic("index.html");
+    var rate = html.slice(html.indexOf('id="screen-rate"'), html.indexOf('id="screen-customs"'));
+    assert.match(rate, /id="screen-rate"[^>]*>\s*<div class="screen-head">\s*<h1 class="md-typescale-headline-small">New shipment<\/h1>\s*<p class="support">Required unless marked optional\.<\/p>\s*<\/div>\s*<div class="group">\s*<p class="group-label">Ship from<\/p>/);
+  });
+
+  /**
+   * Booked confirmation, locked headings, and group labels stay as they were.
+   */
+  it("keeps booked confirmation, locked headings, and group labels", function () {
+    var html = readPublic("index.html");
+    assert.match(html, /id="booked-title">Shipment booked</);
+    assert.match(html, /<h1 class="md-typescale-headline-small booked-title-row">/);
+    assert.match(html, /<h2 class="md-typescale-title-medium">API log is locked<\/h2>/);
+    assert.match(html, /<h2 class="md-typescale-title-medium">Visitor count is locked<\/h2>/);
+    assert.match(html, /<p class="group-label">Ship from<\/p>/);
+    assert.match(html, /<p class="group-label">Ship-from addresses<\/p>/);
+  });
+
+  /**
+   * Restored h1 titles name the screens. Replacement section aria-labels and issue 49 focus helpers stay gone.
+   */
+  it("does not duplicate accessible names or keep issue 49 focus helpers", function () {
+    var html = readPublic("index.html");
+    var js = readPublic("js/app.js");
+    assert.doesNotMatch(html, /id="screen-login"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-2fa"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-rate"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-customs"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-rates"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-booking"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-settings"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-log"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-visitors"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-rate"[^>]*tabindex="-1"/);
+    assert.doesNotMatch(html, /id="screen-settings"[^>]*tabindex="-1"/);
+    assert.doesNotMatch(js, /function screenFocusWasLost/);
+    assert.doesNotMatch(js, /function focusVisibleScreen/);
+  });
+
+  /**
+   * Screen-head gap and heading type scale match the pre-removal rhythm.
+   */
+  it("keeps pre-removal screen-head spacing and type scale", function () {
+    var css = readPublic("css/app.css");
+    var theme = readPublic("css/theme.css");
+    assert.match(css, /\.screen-head \{[\s\S]*gap: var\(--space-2\);/);
+    assert.match(css, /\.screen \{[\s\S]*gap: var\(--space-5\);/);
+    assert.match(css, /padding: var\(--space-5\) 0 var\(--space-6\);/);
+    assert.match(css, /\.screen-head h1,[\s\S]*margin: 0;/);
+    assert.match(theme, /--type-headline: 24px;/);
+    assert.match(theme, /--type-support: 12px;/);
+    assert.match(theme, /h1 \{[\s\S]*margin: 0;/);
+    assert.doesNotMatch(css, /\.screen-head:not\(:has\(:not\(\[hidden\]\)\)\)/);
+    assert.doesNotMatch(css, /\.screen:focus \{\s*outline: none;/);
+  });
+});
