@@ -46,6 +46,7 @@ var state = {
   bookingSubmitted: false,
   settingsSubmitted: false,
   snackbarTimer: 0,
+  pendingBoxUndo: null,
   replaceKind: "",
   clearKind: "",
   countryActive: -1,
@@ -260,29 +261,221 @@ function showError(id, message) {
 }
 
 /**
- * Shows one brief snackbar for Saved or Copied. A later message replaces the first.
+ * Returns the box-list helper API, or a one-box stub when the script is missing.
  */
-function showSnackbar(message) {
+function boxApi() {
+  return window.QuipBoxes || {
+    /**
+     * Fallback visible label when boxes.js is missing.
+     */
+    boxLabel: function (index) { return "Box " + (Number(index) + 1); },
+    /**
+     * Fallback accessible Remove box name when boxes.js is missing.
+     */
+    removeAriaLabel: function (index) { return "Remove box " + (Number(index) + 1); },
+    /**
+     * Fallback header rule: headers only when two or more boxes exist.
+     */
+    showBoxHeaders: function (count) { return Number(count) > 1; },
+    /**
+     * Fallback refuses removal so the form cannot drop below one box.
+     */
+    removeAt: function () { return null; },
+    /**
+     * Fallback leaves the current list unchanged.
+     */
+    restoreAt: function (boxes) { return boxes || []; },
+    /**
+     * Fallback sends focus to Add box.
+     */
+    focusAfterRemove: function () { return { type: "add-box" }; },
+    /**
+     * Fallback snackbar sentence for a removed box.
+     */
+    removedMessage: function (index) { return "Box " + (Number(index) + 1) + " removed"; },
+  };
+}
+
+/**
+ * Shows a snackbar. Saved and Copied still dismiss after four seconds.
+ * A snackbar with an action stays until Undo, Dismiss, or Escape.
+ */
+function showSnackbar(message, options) {
   var el = document.getElementById("snackbar");
+  var opts = options || {};
   if (!el) {
     return;
   }
-  el.hidden = !message;
-  el.textContent = message || "";
   clearTimeout(state.snackbarTimer);
-  if (message) {
+  el.classList.remove("snackbar-top");
+  el.replaceChildren();
+  if (!message) {
+    el.hidden = true;
+    state.pendingBoxUndo = opts.keepUndo ? state.pendingBoxUndo : null;
+    return;
+  }
+  var text = document.createElement("span");
+  text.className = "snackbar-text";
+  text.textContent = message;
+  el.appendChild(text);
+  if (opts.announce && opts.announce !== message) {
+    var announce = document.createElement("span");
+    announce.className = "sr";
+    announce.textContent = opts.announce;
+    el.appendChild(announce);
+  }
+  if (opts.actionLabel && typeof opts.onAction === "function") {
+    var action = document.createElement("md-text-button");
+    action.type = "button";
+    action.className = "snackbar-action";
+    action.id = "snackbar-action";
+    action.textContent = opts.actionLabel;
+    /**
+     * Runs the snackbar action, currently Undo after a box removal.
+     */
+    action.addEventListener("click", function () {
+      opts.onAction();
+    });
+    el.appendChild(action);
+  }
+  if (opts.persist || opts.actionLabel) {
+    var dismiss = document.createElement("md-icon-button");
+    dismiss.type = "button";
+    dismiss.className = "snackbar-dismiss";
+    dismiss.id = "snackbar-dismiss";
+    dismiss.setAttribute("aria-label", "Dismiss");
+    var dismissIcon = document.createElement("md-icon");
+    dismissIcon.textContent = "close";
+    dismiss.appendChild(dismissIcon);
+    /**
+     * Dismisses a persistent snackbar without restoring the removed box.
+     */
+    dismiss.addEventListener("click", function () {
+      hideSnackbar();
+    });
+    el.appendChild(dismiss);
+  }
+  el.hidden = false;
+  if (!(opts.persist || opts.actionLabel)) {
     state.snackbarTimer = setTimeout(function () {
-      el.hidden = true;
-      el.textContent = "";
+      hideSnackbar();
     }, 4000);
   }
 }
 
 /**
- * Hides the snackbar. Used by Escape and by the timeout.
+ * Hides the snackbar. Used by Escape, Dismiss, Undo, and the brief timeout.
  */
 function hideSnackbar() {
   showSnackbar("");
+}
+
+/**
+ * Moves a persistent snackbar above the focused control when the two overlap.
+ */
+function keepSnackbarClearOfFocus() {
+  var snackbar = document.getElementById("snackbar");
+  var focused = document.activeElement;
+  if (!snackbar || snackbar.hidden) {
+    return;
+  }
+  snackbar.classList.remove("snackbar-top");
+  if (!focused || focused === document.body) {
+    return;
+  }
+  if (typeof focused.scrollIntoView === "function") {
+    focused.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  var snackRect = snackbar.getBoundingClientRect();
+  var focusRect = focused.getBoundingClientRect();
+  var overlap = !(
+    snackRect.right < focusRect.left ||
+    snackRect.left > focusRect.right ||
+    snackRect.bottom < focusRect.top ||
+    snackRect.top > focusRect.bottom
+  );
+  if (overlap) {
+    snackbar.classList.add("snackbar-top");
+  }
+}
+
+/**
+ * Focuses the header label of one box group so removal does not land on Remove box.
+ */
+function focusBoxHeader(index) {
+  var header = document.getElementById("box-heading-" + index);
+  if (header && typeof header.focus === "function") {
+    header.focus();
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Focuses Add box when removal leaves one box or removes the last group.
+ */
+function focusAddBox() {
+  var add = document.getElementById("add-box");
+  if (add && typeof add.focus === "function") {
+    add.focus();
+  }
+}
+
+/**
+ * Places focus after a removal: replacement header, otherwise Add box.
+ * Never leaves focus on body and never lands on another Remove box control.
+ */
+function focusAfterBoxRemove(removedIndex, remainingCount) {
+  var target = boxApi().focusAfterRemove(removedIndex, remainingCount);
+  if (target.type === "header" && focusBoxHeader(target.index)) {
+    keepSnackbarClearOfFocus();
+    return;
+  }
+  focusAddBox();
+  keepSnackbarClearOfFocus();
+}
+
+/**
+ * Restores the box captured by the latest removal, including values and position.
+ */
+function undoRemovedBox() {
+  var pending = state.pendingBoxUndo;
+  if (!pending) {
+    hideSnackbar();
+    return;
+  }
+  state.boxes = boxApi().restoreAt(state.boxes, pending.box, pending.index);
+  state.pendingBoxUndo = null;
+  renderBoxes();
+  hideSnackbar();
+  if (boxApi().showBoxHeaders(state.boxes.length) && focusBoxHeader(pending.index)) {
+    return;
+  }
+  focusAddBox();
+}
+
+/**
+ * Removes one box group, shows Undo, and moves focus off the deleted control.
+ */
+function removeBoxAt(index) {
+  var result = boxApi().removeAt(state.boxes, index);
+  if (!result) {
+    return;
+  }
+  state.boxes = result.boxes;
+  state.pendingBoxUndo = {
+    box: result.removed,
+    index: result.index,
+  };
+  renderBoxes();
+  var message = boxApi().removedMessage(result.index);
+  showSnackbar(message, {
+    actionLabel: "Undo",
+    persist: true,
+    announce: message + ". Undo available.",
+    onAction: undoRemovedBox,
+  });
+  focusAfterBoxRemove(result.index, state.boxes.length);
 }
 
 /**
@@ -793,13 +986,40 @@ function numericBoxValue(value, fallback) {
  * Renders kg/cm box rows. Pallet/LTL uses the same fields as parcel.
  * Each box is one .box-group so dimensions and Quantity share a 12px gap
  * and neighbouring boxes separate by the 24px group gap on #boxes.
+ * Two or more boxes add a header row: Box N at left, Remove box at right.
+ * DOM order is header, dimensions, Quantity. One box omits the header.
  */
 function renderBoxes() {
   var root = document.getElementById("boxes");
+  var helpers = boxApi();
+  var showHeaders = helpers.showBoxHeaders(state.boxes.length);
   root.innerHTML = "";
   state.boxes.forEach(function (box, index) {
     var group = document.createElement("div");
     group.className = "box-group";
+    if (showHeaders) {
+      var header = document.createElement("div");
+      header.className = "box-header";
+      var heading = document.createElement("p");
+      heading.className = "group-label";
+      heading.id = "box-heading-" + index;
+      heading.tabIndex = -1;
+      heading.textContent = helpers.boxLabel(index);
+      var remove = document.createElement("md-text-button");
+      remove.type = "button";
+      remove.className = "remove-box";
+      remove.textContent = "Remove box";
+      remove.setAttribute("aria-label", helpers.removeAriaLabel(index));
+      /**
+       * Removes this box group in one tap. Undo restores it from the snackbar.
+       */
+      remove.addEventListener("click", function () {
+        removeBoxAt(index);
+      });
+      header.appendChild(heading);
+      header.appendChild(remove);
+      group.appendChild(header);
+    }
     var wrap = document.createElement("div");
     wrap.className = "dims";
     wrap.innerHTML =
@@ -2492,9 +2712,11 @@ function newShipment() {
   state.shipment = null;
   state.products = [];
   state.boxes = [defaultBox()];
+  state.pendingBoxUndo = null;
   state.bookingAttemptId = "";
   state.bookingInFlight = false;
   forgetShipment();
+  hideSnackbar();
   renderBoxes();
   showScreen("rate");
 }
@@ -3253,7 +3475,7 @@ function bindUi() {
     renderAddressForm("settings-form");
   });
   /**
-   * Adds another kg/cm box row.
+   * Adds another kg/cm box row. Header rows and Remove box return at two boxes.
    */
   document.getElementById("add-box").addEventListener("click", function () {
     state.boxes.push(defaultBox());
@@ -3394,6 +3616,9 @@ function bindUi() {
     state.locationType = value;
   });
   bindSegmented("svc-group", "data-svc", function (value) {
+    /**
+     * Switches Parcel, Courier pak, or Pallet / LTL. Boxes and Remove box stay.
+     */
     state.service = value;
     setText("service-heading", value === "pak" ? "Courier pak" : value === "pallet" ? "Pallet / LTL" : "Parcel");
   });

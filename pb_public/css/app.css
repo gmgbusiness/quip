@@ -242,6 +242,33 @@ main {
   gap: var(--space-3);
 }
 
+/* Header row: Box N at left, Remove box at right, 48px targets, 8px gap. */
+.box-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--touch);
+}
+
+.box-header .group-label {
+  margin: 0;
+  min-width: 0;
+}
+
+.box-header .group-label:focus {
+  outline: 2px solid var(--primary-ink);
+  outline-offset: 2px;
+}
+
+.box-header .remove-box {
+  flex: 0 0 auto;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  --md-text-button-container-height: 48px;
+  white-space: nowrap;
+}
+
 /* Log view only. Issue #5 owns shared layout and the app bar. */
 .screen.log-screen {
   max-width: 960px;
@@ -985,13 +1012,44 @@ md-icon-button {
   bottom: 24px;
   z-index: 6;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   min-width: min(344px, calc(100% - 32px));
   max-width: calc(100% - 32px);
-  padding: 14px 16px;
+  padding: 8px 8px 8px 16px;
   border-radius: var(--md-sys-shape-corner-extra-small);
   background: var(--md-sys-color-inverse-surface);
   color: var(--md-sys-color-inverse-on-surface);
   font-size: var(--type-body);
+}
+
+.snackbar-top {
+  top: calc(var(--bar-height) + 12px);
+  bottom: auto;
+}
+
+.snackbar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.snackbar md-text-button {
+  flex: 0 0 auto;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  --md-text-button-container-height: 48px;
+  --md-text-button-label-text-color: var(--md-sys-color-inverse-primary);
+  --md-text-button-hover-label-text-color: var(--md-sys-color-inverse-primary);
+  --md-text-button-focus-label-text-color: var(--md-sys-color-inverse-primary);
+  --md-text-button-pressed-label-text-color: var(--md-sys-color-inverse-primary);
+}
+
+.snackbar md-icon-button {
+  flex: 0 0 auto;
+  color: var(--md-sys-color-inverse-on-surface);
+  --md-icon-button-icon-color: var(--md-sys-color-inverse-on-surface);
 }
 
 md-dialog md-outlined-text-field {
@@ -1027,6 +1085,15 @@ md-dialog md-outlined-text-field {
 
   .snackbar {
     bottom: calc(var(--nav-height) + 12px);
+  }
+
+  .snackbar-top {
+    top: calc(var(--bar-height) + 12px);
+    bottom: auto;
+  }
+
+  .box-header {
+    flex-wrap: wrap;
   }
 
   .stack-compact {

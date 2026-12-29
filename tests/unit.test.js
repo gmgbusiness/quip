@@ -13,6 +13,7 @@ const apilog = require("../pb_hooks/lib/apilog.js");
 const addressParse = require("../pb_public/js/address-parse.js");
 const formValidate = require("../pb_public/js/form-validate.js");
 const bookedPanel = require("../pb_public/js/booked-panel.js");
+const boxes = require("../pb_public/js/boxes.js");
 const theme = require("../pb_public/js/theme.js");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -2013,5 +2014,155 @@ describe("final material pass", function () {
     var js = readPublic("js/app.js");
     assert.match(js, /printCopyCount\(state\.selectedBoxes, fieldValue\("copies"\)\)/);
     assert.match(js, /Select at least one box to print/);
+  });
+});
+
+/**
+ * Get a rate box headers, Remove box, Undo restore, and post-remove focus.
+ */
+describe("remove box", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * Builds a box with distinct measurements for remove and Undo checks.
+   */
+  function sampleBox(weightKg, quantity) {
+    return {
+      weightKg: weightKg,
+      lengthCm: 40,
+      widthCm: 30,
+      heightCm: 25,
+      quantity: quantity,
+    };
+  }
+
+  /**
+   * Visible numbering and accessible names stay aligned.
+   */
+  it("names each box and Remove box control from the same index", function () {
+    assert.equal(boxes.boxLabel(0), "Box 1");
+    assert.equal(boxes.boxLabel(1), "Box 2");
+    assert.equal(boxes.removeAriaLabel(1), "Remove box 2");
+    assert.equal(boxes.removedMessage(1), "Box 2 removed");
+  });
+
+  /**
+   * Headers and Remove box appear only when two or more boxes exist.
+   */
+  it("shows headers only when two or more boxes exist", function () {
+    assert.equal(boxes.showBoxHeaders(1), false);
+    assert.equal(boxes.showBoxHeaders(2), true);
+  });
+
+  /**
+   * Removing either of two boxes leaves the other box and refuses a second remove.
+   */
+  it("keeps the remaining box when either of two is removed", function () {
+    var first = boxes.removeAt([sampleBox(4.5, 1), sampleBox(8, 3)], 0);
+    assert.equal(first.boxes.length, 1);
+    assert.equal(first.boxes[0].weightKg, 8);
+    assert.equal(first.boxes[0].quantity, 3);
+    assert.equal(boxes.removeAt(first.boxes, 0), null);
+    var second = boxes.removeAt([sampleBox(4.5, 1), sampleBox(8, 3)], 1);
+    assert.equal(second.boxes.length, 1);
+    assert.equal(second.boxes[0].weightKg, 4.5);
+    assert.equal(second.boxes[0].quantity, 1);
+  });
+
+  /**
+   * Removing the middle of three keeps the first and third values, order, and quantity.
+   */
+  it("preserves first and third boxes when the middle box is removed", function () {
+    var result = boxes.removeAt([
+      sampleBox(1, 1),
+      sampleBox(2, 2),
+      sampleBox(3, 3),
+    ], 1);
+    assert.equal(result.removed.weightKg, 2);
+    assert.equal(result.removed.quantity, 2);
+    assert.deepEqual(result.boxes.map(function (box) { return box.weightKg; }), [1, 3]);
+    assert.deepEqual(result.boxes.map(function (box) { return box.quantity; }), [1, 3]);
+  });
+
+  /**
+   * Undo puts the removed box back at its original index with the same values.
+   */
+  it("restores exact values and position on Undo", function () {
+    var removed = boxes.removeAt([
+      sampleBox(1, 1),
+      sampleBox(2, 2),
+      sampleBox(3, 3),
+    ], 1);
+    var restored = boxes.restoreAt(removed.boxes, removed.removed, removed.index);
+    assert.equal(restored.length, 3);
+    assert.equal(restored[1].weightKg, 2);
+    assert.equal(restored[1].quantity, 2);
+    assert.equal(restored[0].weightKg, 1);
+    assert.equal(restored[2].weightKg, 3);
+  });
+
+  /**
+   * Focus lands on the replacement header, or Add box when the last box was
+   * removed or one box remains.
+   */
+  it("places focus on the replacement header or Add box", function () {
+    assert.deepEqual(boxes.focusAfterRemove(0, 2), { type: "header", index: 0 });
+    assert.deepEqual(boxes.focusAfterRemove(1, 2), { type: "header", index: 1 });
+    assert.deepEqual(boxes.focusAfterRemove(2, 2), { type: "add-box" });
+    assert.deepEqual(boxes.focusAfterRemove(0, 1), { type: "add-box" });
+    assert.deepEqual(boxes.focusAfterRemove(1, 1), { type: "add-box" });
+  });
+
+  /**
+   * Two or more groups render a header row with Box N and a Remove box text button.
+   */
+  it("renders a header row with Remove box when several boxes exist", function () {
+    var js = readPublic("js/app.js");
+    var html = readPublic("index.html");
+    assert.match(html, /src="\/js\/boxes.js"/);
+    assert.match(html, /<md-outlined-button id="add-box" type="button">Add box<\/md-outlined-button>/);
+    assert.match(js, /header\.className = "box-header"/);
+    assert.match(js, /remove\.textContent = "Remove box"/);
+    assert.match(js, /remove\.setAttribute\("aria-label", helpers\.removeAriaLabel\(index\)\)/);
+    assert.match(js, /group\.appendChild\(header\)/);
+    assert.match(js, /group\.appendChild\(wrap\)/);
+    assert.match(js, /group\.appendChild\(qty\)/);
+    assert.doesNotMatch(js, /Delete box/);
+    assert.doesNotMatch(js, /Clear box/);
+    assert.doesNotMatch(js, /confirm\(/);
+  });
+
+  /**
+   * Header layout keeps a 48px row, 8px gap, and a text-button Remove box.
+   */
+  it("keeps the header row at 48px with an 8px gap", function () {
+    var css = readPublic("css/app.css");
+    assert.match(css, /\.box-header \{[\s\S]*min-height: var\(--touch\);/);
+    assert.match(css, /\.box-header \{[\s\S]*gap: var\(--space-2\);/);
+    assert.match(css, /\.box-header \{[\s\S]*align-items: center;/);
+    assert.match(css, /\.box-header \.remove-box \{[\s\S]*min-height: var\(--touch\);/);
+    var removeRule = css.match(/\.box-header \.remove-box \{[\s\S]*?\}/);
+    assert.ok(removeRule);
+    assert.doesNotMatch(removeRule[0], /--md-sys-color-error/);
+  });
+
+  /**
+   * Removal uses a persistent Undo snackbar and does not auto-dismiss on a short timer.
+   */
+  it("keeps the Undo snackbar until it is acted on or dismissed", function () {
+    var js = readPublic("js/app.js");
+    assert.match(js, /actionLabel: "Undo"/);
+    assert.match(js, /persist: true/);
+    assert.match(js, /Undo available/);
+    assert.match(js, /if \(!\(opts\.persist \|\| opts\.actionLabel\)\)/);
+    assert.match(js, /function undoRemovedBox/);
+    assert.match(js, /function keepSnackbarClearOfFocus/);
+    assert.match(js, /heading\.tabIndex = -1/);
+    assert.match(js, /focusAddBox\(\)/);
   });
 });
