@@ -33,6 +33,8 @@ After first deploy, verify persistence by creating data, redeploying, and confir
 
 ## Settings
 
+Appearance is Dark, Light, or System. The choice is stored in this browser under `quip-theme`, applies immediately, and is not saved to PocketBase. System follows the operating system.
+
 Freightcom and Google Places keys are entered in Settings, stored in PocketBase, and read only on the server. After entry they are shown masked. With no Freightcom key, rates and booking stay disabled and point to Settings. With no Places key, destination and ship-from entry are plain text.
 
 Restrict the Google Places key by server IP address and Places APIs. Do not use an HTTP referrer restriction: Quip proxies Places on the server, so a referrer-restricted key fails. Set a quota cap in Google Cloud. The free monthly allowance is 10,000 Autocomplete requests and 10,000 Place Details Essentials requests.

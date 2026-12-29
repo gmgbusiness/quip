@@ -13,6 +13,9 @@ const apilog = require("../pb_hooks/lib/apilog.js");
 const addressParse = require("../pb_public/js/address-parse.js");
 const formValidate = require("../pb_public/js/form-validate.js");
 const bookedPanel = require("../pb_public/js/booked-panel.js");
+const theme = require("../pb_public/js/theme.js");
+const fs = require("node:fs");
+const path = require("node:path");
 
 /**
  * Dummy 2FA accepts any six digits and rejects other strings.
@@ -1316,5 +1319,175 @@ describe("booked panel helpers", function () {
       bookedPanel.labelRowName(1, false, false),
       "Box 2, Label 2, Ready, not selected for print"
     );
+  });
+});
+
+/**
+ * In-memory localStorage stand-in for appearance preference tests.
+ */
+function memoryStorage(initial) {
+  var data = Object.assign({}, initial || {});
+  return {
+    /**
+     * Reads one stored key.
+     */
+    getItem: function (key) {
+      return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
+    },
+    /**
+     * Writes one stored key.
+     */
+    setItem: function (key, value) {
+      data[key] = String(value);
+    },
+  };
+}
+
+/**
+ * Minimal document stand-in for applyTheme and theme-color updates.
+ */
+function fakeThemeDocument() {
+  var attrs = {};
+  var meta = {
+    content: "#F2F4F3",
+    /**
+     * Records the theme-color meta value.
+     */
+    setAttribute: function (name, value) {
+      if (name === "content") {
+        this.content = value;
+      }
+    },
+  };
+  return {
+    documentElement: {
+      style: { colorScheme: "" },
+      /**
+       * Records data-theme on the fake root.
+       */
+      setAttribute: function (name, value) {
+        attrs[name] = value;
+      },
+      /**
+       * Reads a recorded root attribute.
+       */
+      getAttribute: function (name) {
+        return attrs[name];
+      },
+    },
+    /**
+     * Returns the fake theme-color meta tag.
+     */
+    querySelector: function (selector) {
+      return selector === 'meta[name="theme-color"]' ? meta : null;
+    },
+    meta: meta,
+  };
+}
+
+/**
+ * Appearance preference helpers: storage, effective mode, and chrome sync.
+ */
+describe("appearance theme helpers", function () {
+  /**
+   * A missing stored value defaults to System.
+   */
+  it("defaults a missing stored value to system", function () {
+    assert.equal(theme.storedTheme(memoryStorage()), "system");
+  });
+  /**
+   * Invalid stored values fall back to System.
+   */
+  it("falls back to system for an invalid stored value", function () {
+    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "sepia" })), "system");
+    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "" })), "system");
+  });
+  /**
+   * Dark, Light, and System are the only accepted stored values.
+   */
+  it("reads dark, light, and system from storage", function () {
+    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "dark" })), "dark");
+    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "light" })), "light");
+    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "system" })), "system");
+  });
+  /**
+   * Dark and Light ignore the OS. System follows it.
+   */
+  it("resolves the six preference and OS combinations", function () {
+    assert.equal(theme.effectiveTheme("dark", false), "dark");
+    assert.equal(theme.effectiveTheme("dark", true), "dark");
+    assert.equal(theme.effectiveTheme("light", false), "light");
+    assert.equal(theme.effectiveTheme("light", true), "light");
+    assert.equal(theme.effectiveTheme("system", false), "light");
+    assert.equal(theme.effectiveTheme("system", true), "dark");
+  });
+  /**
+   * applyTheme writes data-theme, storage, color-scheme, and theme-color.
+   */
+  it("applies and persists a forced dark preference", function () {
+    var storage = memoryStorage();
+    var doc = fakeThemeDocument();
+    assert.equal(theme.applyTheme("dark", { storage: storage, document: doc, osDark: false }), "dark");
+    assert.equal(storage.getItem("quip-theme"), "dark");
+    assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
+    assert.equal(doc.documentElement.style.colorScheme, "dark");
+    assert.equal(doc.meta.content, "#302B27");
+  });
+  /**
+   * An invalid apply falls back to System and follows the OS for chrome.
+   */
+  it("applies system when asked to paint an invalid value", function () {
+    var storage = memoryStorage({ "quip-theme": "nope" });
+    var doc = fakeThemeDocument();
+    assert.equal(theme.applyTheme("nope", { storage: storage, document: doc, osDark: true }), "system");
+    assert.equal(storage.getItem("quip-theme"), "system");
+    assert.equal(doc.documentElement.getAttribute("data-theme"), "system");
+    assert.equal(doc.meta.content, "#302B27");
+  });
+  /**
+   * System chrome follows a live OS change without rewriting the stored preference.
+   */
+  it("updates theme-color when the OS changes under system", function () {
+    var doc = fakeThemeDocument();
+    theme.syncThemeChrome("system", { document: doc, osDark: false });
+    assert.equal(doc.meta.content, "#F2F4F3");
+    theme.syncThemeChrome("system", { document: doc, osDark: true });
+    assert.equal(doc.meta.content, "#302B27");
+    assert.equal(doc.documentElement.style.colorScheme, "dark");
+  });
+});
+
+/**
+ * No-flash boot script and CSS token structure for appearance.
+ */
+describe("appearance boot and tokens", function () {
+  /**
+   * The inline head script sets data-theme before stylesheets.
+   */
+  it("sets data-theme in index.html before theme.css", function () {
+    var html = fs.readFileSync(path.join(__dirname, "../pb_public/index.html"), "utf8");
+    var scriptAt = html.indexOf('localStorage.getItem("quip-theme")');
+    var cssAt = html.indexOf('href="/css/theme.css"');
+    assert.ok(scriptAt > 0);
+    assert.ok(cssAt > scriptAt);
+    assert.match(html, /aria-label="Appearance"/);
+    assert.match(html, /data-theme-choice="dark"/);
+    assert.match(html, /data-theme-choice="light"/);
+    assert.match(html, /data-theme-choice="system"/);
+  });
+  /**
+   * Dark hex values live once; forced Dark and System remap onto those aliases.
+   */
+  it("stores dark colour values once and keys CSS off data-theme", function () {
+    var css = fs.readFileSync(path.join(__dirname, "../pb_public/css/theme.css"), "utf8");
+    assert.equal((css.match(/--dark-surface: #302B27;/g) || []).length, 1);
+    assert.equal((css.match(/#302B27/g) || []).length >= 1, true);
+    assert.match(css, /:root\[data-theme="dark"\]/);
+    assert.match(css, /:root\[data-theme="system"\]/);
+    assert.match(css, /:root\[data-theme="light"\]/);
+    assert.match(css, /--surface: var\(--dark-surface\)/);
+    assert.match(css, /--label-paper: #FFFFFF;/);
+    assert.equal((css.match(/--label-paper:/g) || []).length, 1);
+    assert.doesNotMatch(css, /--label-paper: var\(--dark-/);
   });
 });

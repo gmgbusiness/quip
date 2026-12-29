@@ -415,6 +415,12 @@ md-chip-set {
   height: 18px;
 }
 
+/* Appearance segments keep 48px targets. Other Settings groups are unchanged. */
+.segmented.appearance button {
+  min-height: var(--touch);
+  min-width: var(--touch);
+}
+
 .combo {
   position: relative;
 }
