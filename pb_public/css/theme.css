@@ -162,7 +162,7 @@
   --nav-height: 80px;
   --layout-margin: 16px;
   --content-max: 720px;
-  --field-supporting-reserve: 40px;
+  --field-supporting-reserve: 20px;
 }
 
 @media (min-width: 600px) {
@@ -275,17 +275,17 @@ body {
 h1 {
   font-size: var(--type-headline);
   font-weight: 500;
-  margin: 0 0 var(--space-4);
+  margin: 0;
 }
 
 .support {
   color: var(--md-sys-color-on-surface-variant);
   font-size: var(--type-support);
-  margin: var(--space-1) 0 var(--space-3);
+  margin: 0;
 }
 
 .group-label {
-  margin: var(--space-5) 0 var(--space-2);
+  margin: 0;
   font-size: var(--type-label);
   font-weight: 500;
 }
