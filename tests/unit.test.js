@@ -920,6 +920,165 @@ describe("paragraph address parse", function () {
     assert.equal(blurred.street, "123 Main St");
     assert.equal(blurred.postalCode, "M5J 2L6");
   });
+
+  /**
+   * Example 1: one line, no commas, company prefix, accented city, trailing Canada.
+   */
+  it("parses Example 1 as company, street, Montréal, QC, postal, and Canada", function () {
+    var input = "montreal museum of arts 1380 Sherbrooke St W Montréal QC H3G 1J5 Canada";
+    var parsed = addressParse.parseAddress(input);
+    assert.equal(parsed.name, "");
+    assert.equal(parsed.company, "montreal museum of arts");
+    assert.equal(parsed.street, "1380 Sherbrooke St W");
+    assert.equal(parsed.unit, "");
+    assert.equal(parsed.city, "Montréal");
+    assert.equal(parsed.province, "QC");
+    assert.equal(parsed.postalCode, "H3G 1J5");
+    assert.equal(parsed.country, "CA");
+    assert.equal(parsed.remainder, "");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * Example 2 shape: US street, city, state, ZIP, and country land in their fields.
+   * Comma and multi-line forms are the ones the existing parser already accepted.
+   */
+  it("parses the Example 2 US shape from comma and multi-line forms", function () {
+    var comma = addressParse.parseAddress("680 Folsom St, San Francisco, CA 94107, United States");
+    var lines = addressParse.parseAddress("680 Folsom St\nSan Francisco, CA 94107\nUnited States");
+    var usa = addressParse.parseAddress("680 Folsom St, San Francisco, CA 94107\nUSA");
+    [comma, lines, usa].forEach(function (parsed) {
+      assert.equal(parsed.street, "680 Folsom St");
+      assert.equal(parsed.city, "San Francisco");
+      assert.equal(parsed.province, "CA");
+      assert.equal(parsed.postalCode, "94107");
+      assert.equal(parsed.country, "US");
+      assert.equal(parsed.name, "");
+      assert.equal(parsed.company, "");
+      assert.equal(parsed.flagged, false);
+    });
+  });
+
+  /**
+   * Example 3: name, company, phone, and email land in their fields in either name/company order.
+   */
+  it("parses Example 3 contact lines with either name/company order", function () {
+    var johnnyFirst = addressParse.parseAddress("Johnny\nSuper Megacorp\n680 Folsom St\nSan Francisco, CA 94107\nUnited States\nJohnny@supermegacorp.com\n4183656940");
+    var companyFirst = addressParse.parseAddress("Super Megacorp\nJohnny\n680 Folsom St\nSan Francisco, CA 94107\nUnited States\nJohnny@supermegacorp.com\n4183656940");
+    [johnnyFirst, companyFirst].forEach(function (parsed) {
+      assert.equal(parsed.name, "Johnny");
+      assert.equal(parsed.company, "Super Megacorp");
+      assert.equal(parsed.phone, "4183656940");
+      assert.equal(parsed.email, "Johnny@supermegacorp.com");
+      assert.equal(parsed.street, "680 Folsom St");
+      assert.equal(parsed.city, "San Francisco");
+      assert.equal(parsed.province, "CA");
+      assert.equal(parsed.postalCode, "94107");
+      assert.equal(parsed.country, "US");
+      assert.equal(parsed.remainder, "");
+      assert.equal(parsed.flagged, false);
+    });
+  });
+
+  /**
+   * Contact lines before the address block still fill email and phone.
+   */
+  it("parses Example 3 when contact lines sit before the address block", function () {
+    var parsed = addressParse.parseAddress("Johnny\nJohnny@supermegacorp.com\n4183656940\nSuper Megacorp\n680 Folsom St\nSan Francisco, CA 94107\nUnited States");
+    assert.equal(parsed.name, "Johnny");
+    assert.equal(parsed.company, "Super Megacorp");
+    assert.equal(parsed.phone, "4183656940");
+    assert.equal(parsed.email, "Johnny@supermegacorp.com");
+    assert.equal(parsed.street, "680 Folsom St");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * Separated phone forms keep the typed punctuation. Email casing is preserved.
+   */
+  it("keeps typed phone punctuation and email casing", function () {
+    var parsed = addressParse.parseAddress("Johnny\nSuper Megacorp\n680 Folsom St\nSan Francisco, CA 94107\nUnited States\nJohnny@supermegacorp.com\n418-365-6940");
+    assert.equal(parsed.phone, "418-365-6940");
+    assert.equal(parsed.email, "Johnny@supermegacorp.com");
+  });
+
+  /**
+   * A one-line US address with a trailing country is a silent-collapse regression, not a canonical Example 2 paste.
+   */
+  it("parses a one-line US address instead of dumping it into street", function () {
+    var parsed = addressParse.parseAddress("680 Folsom St San Francisco CA 94107 United States");
+    assert.equal(parsed.street, "680 Folsom St");
+    assert.equal(parsed.city, "San Francisco");
+    assert.equal(parsed.province, "CA");
+    assert.equal(parsed.postalCode, "94107");
+    assert.equal(parsed.country, "US");
+    assert.equal(parsed.unit, "");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * A long street-like dump that still holds a postal code must not report clean success.
+   */
+  it("flags a long unparsed dump instead of a silent street success", function () {
+    var input = "unparsed prefix words 1380 Sherbrooke St W leftover locality H3G 1J5 still attached here";
+    var parsed = addressParse.parseAddress(input);
+    var collapsed = parsed.street === input && !parsed.city && !parsed.postalCode && !parsed.country && !parsed.flagged;
+    assert.equal(collapsed, false);
+    if (!parsed.city && !parsed.postalCode && !parsed.country) {
+      assert.equal(parsed.flagged, true);
+      assert.notEqual(parsed.street, input);
+    }
+  });
+
+  /**
+   * After a clean or partial parse, the paste field keeps the full text and only toggles error state.
+   */
+  it("retains paste-field text after successful and partial parses", function () {
+    var clean = addressParse.parseAddress("montreal museum of arts 1380 Sherbrooke St W Montréal QC H3G 1J5 Canada");
+    var partial = addressParse.parseAddress("123 Main St, Toronto, ON M5J 2L6\nleftover fragment");
+    var cleanState = addressParse.paragraphFieldAfterParse(clean);
+    var partialState = addressParse.paragraphFieldAfterParse(partial);
+    assert.equal(clean.flagged, false);
+    assert.equal(cleanState.retainValue, true);
+    assert.equal(cleanState.error, false);
+    assert.equal(partial.flagged, true);
+    assert.equal(partialState.retainValue, true);
+    assert.equal(partialState.error, true);
+    assert.match(partialState.errorText, /could not be parsed/);
+  });
+
+  /**
+   * The paragraph field helper in app.js no longer clears the paste value or replaces it with remainder.
+   */
+  it("does not clear or remainder-replace the paste field in app.js", function () {
+    var js = fs.readFileSync(path.join(__dirname, "../pb_public/js/app.js"), "utf8");
+    var start = js.indexOf("function flagParagraphField");
+    var end = js.indexOf("function runParagraphParse");
+    var body = js.slice(start, end);
+    assert.ok(start !== -1 && end > start);
+    assert.doesNotMatch(body, /field\.value\s*=/);
+    assert.match(body, /paragraphFieldAfterParse/);
+    assert.match(js, /"to-phone": "phone"/);
+    assert.match(js, /phone: "phone"/);
+  });
+
+  /**
+   * A blur parse leaves a hand-edited phone or email. A fresh paste overwrites them.
+   */
+  it("protects hand-edited phone and email on blur and overwrites them on paste", function () {
+    var parsed = addressParse.parseAddress("Johnny\nSuper Megacorp\n680 Folsom St\nSan Francisco, CA 94107\nUnited States\nJohnny@supermegacorp.com\n4183656940");
+    var current = addressParse.applyParsedFields({
+      name: "", company: "", phone: "", email: "", street: "", unit: "", city: "", province: "", postalCode: "", country: "US",
+    }, parsed, { paste: true });
+    current.phone = "000";
+    current.email = "kept@example.com";
+    var blurred = addressParse.applyParsedFields(current, parsed, { paste: false, handEdited: { phone: true, email: true } });
+    var pasted = addressParse.applyParsedFields(current, parsed, { paste: true, handEdited: { phone: true, email: true } });
+    assert.equal(blurred.phone, "000");
+    assert.equal(blurred.email, "kept@example.com");
+    assert.equal(pasted.phone, "4183656940");
+    assert.equal(pasted.email, "Johnny@supermegacorp.com");
+  });
 });
 
 /**
