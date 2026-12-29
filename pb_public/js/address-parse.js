@@ -1,7 +1,7 @@
 /**
  * Local address-paragraph parser for Quip.
  * Rules only: no Google Places and no Freightcom validation.
- * The paragraph field is entry-only; structured fields stay the source of truth.
+ * Structured fields stay the source of truth. The paragraph field keeps the pasted text.
  */
 (function (root, factory) {
   var api = factory();
@@ -14,11 +14,14 @@
   var US_ZIP = /\b(\d{5})(?:-(\d{4}))?\b/;
   var UK_POSTAL = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
   var STREET_SUFFIX = /\b(st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|pl|place|cres|crescent|hwy|highway|pkwy|parkway|cir|circle|ter|terrace|trl|trail|sq|square|gate|grove|row|walk|close|mews|gardens|gdns)\b\.?/i;
-  var UNIT_LINE = /^(?:(?:suite|unit|apt|apartment|ste)\.?\s*#?\s*|#\s*)([A-Za-z0-9-]+)$/i;
-  var UNIT_INLINE = /\b(?:(?:suite|unit|apt|apartment|ste)\.?\s*#?\s*|#\s*)([A-Za-z0-9-]+)\b/i;
+  var UNIT_LINE = /^(?:(?:suite|unit|apt|apartment|ste)\b\.?\s*#?\s*|#\s*)([A-Za-z0-9-]+)$/i;
+  var UNIT_INLINE = /\b(?:(?:suite|unit|apt|apartment|ste)\b\.?\s*#?\s*|#\s*)([A-Za-z0-9-]+)\b/i;
   var UNIT_PREFIX_STREET = /^(\d+[A-Za-z]?)-(\d+[A-Za-z]?\s+.+)$/;
-  var COMPANY_SUFFIX = /\b(inc|incorporated|corp|corporation|ltd|limited|llc|llp|plc|gmbh|co|company)\b\.?/i;
+  var COMPANY_SUFFIX = /\b([A-Za-z]*corp|inc|incorporated|corporation|ltd|limited|llc|llp|plc|gmbh|co|company|megacorp)\b\.?/i;
   var PERSON_NAME = /^[A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){1,3}$/;
+  var GIVEN_NAME = /^[A-Z][A-Za-z'.-]+$/;
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var CITY_PHRASE = /^[\p{L}][\p{L} .'-]*$/u;
 
   var CA_PROVINCES = [
     ["NL", "Newfoundland and Labrador"],
@@ -105,7 +108,7 @@
     ["BR", "Brazil"],
   ];
 
-  var PARSE_FIELDS = ["name", "company", "street", "unit", "city", "province", "postalCode", "country"];
+  var PARSE_FIELDS = ["name", "company", "phone", "email", "street", "unit", "city", "province", "postalCode", "country"];
 
   /**
    * Returns an empty parse result. Country stays blank so the form keeps its selection.
@@ -114,6 +117,8 @@
     return {
       name: "",
       company: "",
+      phone: "",
+      email: "",
       street: "",
       unit: "",
       city: "",
@@ -178,7 +183,7 @@
   }
 
   /**
-   * True when the line names a company by a legal suffix.
+   * True when the line names a company by a legal suffix, including Megacorp and other *corp names.
    */
   function looksLikeCompany(value) {
     var text = clean(value);
@@ -191,6 +196,34 @@
   function looksLikePersonName(value) {
     var text = clean(value);
     return PERSON_NAME.test(text) && !looksLikeCompany(text) && !looksLikeStreet(text);
+  }
+
+  /**
+   * True when the token is a single capitalised given name, used when a company line is also present.
+   */
+  function looksLikeGivenName(value) {
+    var text = clean(value);
+    return GIVEN_NAME.test(text) && !looksLikeCompany(text) && !looksLikeStreet(text) && text.length > 1;
+  }
+
+  /**
+   * True when the token is an email address. Casing is preserved by the caller.
+   */
+  function looksLikeEmail(value) {
+    return EMAIL.test(clean(value));
+  }
+
+  /**
+   * True when the token is a phone number: 10 to 15 digits with common separators.
+   * Five-digit ZIPs and civic numbers are not phones.
+   */
+  function looksLikePhone(value) {
+    var text = clean(value);
+    var digits = text.replace(/\D/g, "");
+    if (digits.length < 10 || digits.length > 15) {
+      return false;
+    }
+    return /^[+\d().\-\s]+$/.test(text);
   }
 
   /**
@@ -219,6 +252,52 @@
       }
     }
     return "";
+  }
+
+  /**
+   * Claims a trailing country name on a mixed token, such as "... H3G 1J5 Canada".
+   * Two-letter CA and US are left alone so a state code is not treated as a country.
+   */
+  function matchCountryAtEnd(value, extraCountries) {
+    var text = clean(value);
+    var aliases = [];
+    var i;
+    var pair;
+    var alias;
+    var stripped;
+    var pattern;
+    var match;
+    if (!text) {
+      return null;
+    }
+    for (i = 0; i < COUNTRY_ALIASES.length; i++) {
+      aliases.push(COUNTRY_ALIASES[i]);
+    }
+    if (extraCountries && extraCountries.length) {
+      for (i = 0; i < extraCountries.length; i++) {
+        pair = extraCountries[i];
+        aliases.push([pair[0], pair[1]]);
+      }
+    }
+    aliases.sort(function (a, b) {
+      return String(b[1] || "").length - String(a[1] || "").length;
+    });
+    for (i = 0; i < aliases.length; i++) {
+      alias = String(aliases[i][1] || "");
+      stripped = alias.replace(/\./g, "");
+      if (!alias || stripped.length <= 2) {
+        continue;
+      }
+      pattern = new RegExp("(?:^|[\\s,])(" + alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")$", "i");
+      match = text.match(pattern);
+      if (match && match.index > 0) {
+        return {
+          code: aliases[i][0],
+          rest: clean(text.slice(0, match.index)),
+        };
+      }
+    }
+    return null;
   }
 
   /**
@@ -368,6 +447,7 @@
 
   /**
    * Pulls a unit out of a street line when it is written as Suite/Unit/# or 4-123 Main St.
+   * Unit keywords match as whole words so "United" is not treated as a unit.
    */
   function splitStreetAndUnit(value) {
     var text = clean(value);
@@ -387,32 +467,206 @@
   }
 
   /**
-   * Splits "456 Elm Ave Austin" into street and city when a street suffix is present.
-   * Ambiguous leftovers stay together so they can be flagged.
+   * True when a phrase is a city candidate: letters, spaces, and accents, no digits.
    */
-  function splitStreetAndCity(value) {
+  function isCityPhrase(value) {
     var text = clean(value);
-    var match = text.match(/^(.*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|pl|place|cres|crescent|hwy|highway|pkwy|parkway|cir|circle|ter|terrace|trl|trail|sq|square)\b\.?)\s+([A-Za-z][A-Za-z .'-]+)$/i);
-    if (!match) {
-      return { street: text, city: "" };
-    }
-    if (!looksLikeStreet(match[1])) {
-      return { street: text, city: "" };
-    }
-    return { street: clean(match[1]), city: clean(match[2]) };
+    return !!text && CITY_PHRASE.test(text);
   }
 
   /**
-   * True when a token is a city candidate: letters and spaces, no digits, not a street or unit.
+   * Splits "456 Elm Ave Austin" or "1380 Sherbrooke St W Montréal" into street and city.
+   * A trailing street direction stays with the street. Ambiguous leftovers stay together.
+   */
+  function splitStreetAndCity(value) {
+    var text = clean(value);
+    var match = text.match(/^(.*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|pl|place|cres|crescent|hwy|highway|pkwy|parkway|cir|circle|ter|terrace|trl|trail|sq|square)\b\.?)(?:\s+(N|S|E|W|NE|NW|SE|SW|North|South|East|West)\b)?\s+(.+)$/i);
+    var street;
+    var city;
+    if (!match) {
+      return { street: text, city: "" };
+    }
+    street = clean(match[1] + (match[2] ? " " + match[2] : ""));
+    city = clean(match[3]);
+    if (!looksLikeStreet(street) || !isCityPhrase(city)) {
+      return { street: text, city: "" };
+    }
+    return { street: street, city: city };
+  }
+
+  /**
+   * Splits a company or person prefix from the civic street that follows it on one line.
+   */
+  function splitPrefixBeforeCivic(value) {
+    var text = clean(value);
+    var match = text.match(/^(.*\S)\s+(\d+[A-Za-z]?(?:-\d+[A-Za-z]?)?\s+\S.*)$/);
+    if (!match || /^\d/.test(match[1]) || !looksLikeStreet(match[2])) {
+      return { prefix: "", street: text };
+    }
+    return { prefix: clean(match[1]), street: clean(match[2]) };
+  }
+
+  /**
+   * Writes a one-line prefix into company or name.
+   * Person-looking prefixes go to name. Other prefixes, including Example 1, go to company.
+   */
+  function assignPrefix(prefix, result) {
+    var text = clean(prefix);
+    if (!text) {
+      return;
+    }
+    if (!result.company && looksLikeCompany(text)) {
+      result.company = text;
+      return;
+    }
+    if (!result.name && (looksLikePersonName(text) || looksLikeGivenName(text))) {
+      result.name = text;
+      return;
+    }
+    if (!result.company) {
+      result.company = text;
+    }
+  }
+
+  /**
+   * Rebuilds a locality token from city, region, and postal pieces so existing locality parsing still runs.
+   */
+  function localityToken(city, region, postal) {
+    return clean([city, region, postal].filter(Boolean).join(" "));
+  }
+
+  /**
+   * Splits a one-line token that still holds street, city, region, and postal code.
+   * Tokens that already parse as a locality or a plain street are left unchanged.
+   */
+  function expandCompoundToken(token, countryHint, result) {
+    var text = clean(token);
+    var extracted = extractPostal(text);
+    var locality;
+    var region = null;
+    var head;
+    var regionText = "";
+    var split;
+    var civic;
+    var pieces = [];
+    if (!extracted.postalCode || extracted.rest === text) {
+      civic = splitPrefixBeforeCivic(text);
+      if (civic.prefix) {
+        assignPrefix(civic.prefix, result);
+        return [civic.street];
+      }
+      return [text];
+    }
+    locality = parseLocality(text, countryHint);
+    if ((locality.city && !locality.leftover) || (!locality.leftover && !looksLikeStreet(extracted.rest))) {
+      return [text];
+    }
+    head = extracted.rest;
+    if (!(countryHint && countryHint !== "CA" && countryHint !== "US")) {
+      region = matchRegionAtEnd(head, extracted.kind === "US" || countryHint === "US" ? US_STATES : CA_PROVINCES);
+      if (!region && extracted.kind !== "CA") {
+        region = matchRegionAtEnd(head, US_STATES);
+      }
+      if (!region && extracted.kind === "CA") {
+        region = matchRegionAtEnd(head, CA_PROVINCES);
+      }
+    }
+    if (region) {
+      regionText = clean(head.slice(region.rest.length).replace(/^[,\s]+/, ""));
+      head = region.rest;
+    }
+    split = splitStreetAndCity(head);
+    civic = splitPrefixBeforeCivic(split.city ? split.street : head);
+    if (civic.prefix) {
+      assignPrefix(civic.prefix, result);
+    }
+    if (civic.street && (split.city || looksLikeStreet(civic.street))) {
+      pieces.push(civic.street);
+      pieces.push(localityToken(split.city, regionText || (region && region.code) || "", extracted.postalCode));
+      return pieces.filter(Boolean);
+    }
+    return [text];
+  }
+
+  /**
+   * Expands every compound one-line token into street and locality pieces.
+   */
+  function expandTokens(tokens, countryHint, result) {
+    var out = [];
+    tokens.forEach(function (token) {
+      expandCompoundToken(token, countryHint, result).forEach(function (piece) {
+        if (piece) {
+          out.push(piece);
+        }
+      });
+    });
+    return out;
+  }
+
+  /**
+   * Pulls email and phone tokens out of the paragraph, wherever they sit.
+   */
+  function takeContacts(tokens, result) {
+    return tokens.filter(function (token) {
+      if (!result.email && looksLikeEmail(token)) {
+        result.email = token;
+        return false;
+      }
+      if (!result.phone && looksLikePhone(token)) {
+        result.phone = token;
+        return false;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Strips a trailing country name from mixed tokens after whole-token country lines are claimed.
+   */
+  function stripTrailingCountries(tokens, extraCountries, result) {
+    var i;
+    var matched;
+    for (i = tokens.length - 1; i >= 0; i--) {
+      matched = matchCountryAtEnd(tokens[i], extraCountries);
+      if (matched && matched.rest) {
+        if (!result.country) {
+          result.country = matched.code;
+        }
+        tokens[i] = matched.rest;
+        break;
+      }
+    }
+    return tokens.filter(Boolean);
+  }
+
+  /**
+   * True when street still holds a postal code or a long unparsed address dump.
+   */
+  function streetSwallowedAddress(result) {
+    var street = clean(result.street);
+    var postal;
+    if (!street) {
+      return false;
+    }
+    postal = extractPostal(street);
+    if (postal.postalCode && postal.postalCode !== result.postalCode) {
+      return true;
+    }
+    return !result.city && !result.postalCode && !result.country && street.split(" ").length >= 6;
+  }
+
+  /**
+   * True when a token is a city candidate: letters, accents, and spaces, no digits, not a street or unit.
    */
   function looksLikeCity(value) {
     var text = clean(value);
-    return !!text && /^[A-Za-z][A-Za-z .'-]+$/.test(text) && !looksLikeStreet(text) && !looksLikeUnit(text) && !looksLikeCompany(text);
+    return !!text && isCityPhrase(text) && !looksLikeStreet(text) && !looksLikeUnit(text) && !looksLikeCompany(text);
   }
 
   /**
    * Parses a pasted or typed address paragraph into structured fields.
    * Ambiguous tokens stay in remainder. Absent country leaves country blank.
+   * Contact lines, one-line locality tails, and company prefixes are claimed before leftover flagging.
    */
   function parseAddress(text, options) {
     var result = emptyResult();
@@ -435,6 +689,11 @@
     }
 
     /**
+     * Email and phone lines may sit before or after the address block.
+     */
+    tokens = takeContacts(tokens, result);
+
+    /**
      * A country token may sit on the last line. Bare CA is not treated as Canada.
      */
     for (i = tokens.length - 1; i >= 0; i--) {
@@ -445,6 +704,17 @@
         break;
       }
     }
+
+    /**
+     * A one-line address may end with a country name attached to the locality.
+     */
+    tokens = stripTrailingCountries(tokens, extraCountries, result);
+
+    /**
+     * One-line tokens that still hold street, city, region, and postal code are split
+     * so existing locality and street rules can claim each piece.
+     */
+    tokens = expandTokens(tokens, result.country, result);
 
     if (!tokens.length) {
       return result;
@@ -587,6 +857,16 @@
       }
       return true;
     });
+    /**
+     * A single given name is a valid recipient when a company line is also present.
+     */
+    unused = unused.filter(function (item) {
+      if (!result.name && result.company && looksLikeGivenName(item)) {
+        result.name = item;
+        return false;
+      }
+      return true;
+    });
 
     /**
      * International: do not force province/state from a leftover region-like token.
@@ -598,13 +878,34 @@
       }
     }
 
+    /**
+     * A street that still holds the postal code or a long unparsed dump is not a clean success.
+     */
+    if (streetSwallowedAddress(result)) {
+      unused.unshift(result.street);
+      result.street = "";
+    }
+
     result.remainder = unused.map(clean).filter(Boolean).join("\n");
     result.flagged = !!result.remainder;
-    if (!result.street && !result.city && !result.postalCode && !result.unit && !result.name && !result.company && !result.province && !result.country) {
+    if (!result.street && !result.city && !result.postalCode && !result.unit && !result.name && !result.company && !result.province && !result.country && !result.phone && !result.email) {
       result.remainder = clean(raw.replace(/\r\n/g, "\n"));
       result.flagged = true;
     }
     return result;
+  }
+
+  /**
+   * Describes paste-field state after a parse. The field keeps the full pasted text.
+   * A partial parse still flags leftover with error state on that retained text.
+   */
+  function paragraphFieldAfterParse(parsed) {
+    var flagged = !!(parsed && parsed.flagged);
+    return {
+      retainValue: true,
+      error: flagged,
+      errorText: flagged ? "Some of this address could not be parsed." : "",
+    };
   }
 
   /**
@@ -622,6 +923,7 @@
    * Writes parsed values into structured fields.
    * Paste overwrites every parsed field. Blur skips a field the user edited by hand after the last parse.
    * Empty parsed values never clear a field. Blank country leaves the current selection.
+   * Phone and email follow the same paste and hand-edited rules as the address fields.
    */
   function applyParsedFields(current, parsed, options) {
     var next = copyFields(current);
@@ -643,6 +945,7 @@
   return {
     parseAddress: parseAddress,
     applyParsedFields: applyParsedFields,
+    paragraphFieldAfterParse: paragraphFieldAfterParse,
     PARSE_FIELDS: PARSE_FIELDS,
   };
 });

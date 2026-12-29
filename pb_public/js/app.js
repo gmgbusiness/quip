@@ -910,6 +910,8 @@ function readDestParseFields() {
   return {
     name: fieldValue("to-name"),
     company: fieldValue("to-company"),
+    phone: fieldValue("to-phone"),
+    email: fieldValue("to-email"),
     street: fieldValue("to-address"),
     unit: fieldValue("to-unit"),
     city: fieldValue("to-city"),
@@ -925,6 +927,8 @@ function readDestParseFields() {
 function writeDestParseFields(fields) {
   setFieldValue("to-name", fields.name);
   setFieldValue("to-company", fields.company);
+  setFieldValue("to-phone", fields.phone);
+  setFieldValue("to-email", fields.email);
   setFieldValue("to-address", fields.street);
   setFieldValue("to-unit", fields.unit);
   setFieldValue("to-city", fields.city);
@@ -949,6 +953,8 @@ function readFromParseFields(root) {
   return {
     name: addr("name"),
     company: addr("company"),
+    phone: addr("phone"),
+    email: addr("email"),
     street: addr("street"),
     unit: addr("unit"),
     city: addr("city"),
@@ -964,6 +970,8 @@ function readFromParseFields(root) {
 function writeFromParseFields(root, fields) {
   setAddrField(root, "name", fields.name);
   setAddrField(root, "company", fields.company);
+  setAddrField(root, "phone", fields.phone);
+  setAddrField(root, "email", fields.email);
   setAddrField(root, "street", fields.street);
   setAddrField(root, "unit", fields.unit);
   setAddrField(root, "city", fields.city);
@@ -975,21 +983,20 @@ function writeFromParseFields(root, fields) {
 }
 
 /**
- * Flags leftover paragraph text, or clears the flag when the parse consumed everything.
+ * Flags leftover paragraph text on the retained paste value, or clears the flag after a clean parse.
+ * The field keeps the full pasted or typed text after both successful and partial parses.
  */
 function flagParagraphField(field, parsed) {
+  var parser = window.QuipAddressParse;
+  var stateAfter;
   if (!field) {
     return;
   }
-  if (parsed.flagged) {
-    field.value = parsed.remainder;
-    field.error = true;
-    field.errorText = "Some of this address could not be parsed. The leftover text is still in this field.";
-    return;
-  }
-  field.value = "";
-  field.error = false;
-  field.errorText = "";
+  stateAfter = parser && parser.paragraphFieldAfterParse
+    ? parser.paragraphFieldAfterParse(parsed)
+    : { error: !!(parsed && parsed.flagged), errorText: parsed && parsed.flagged ? "Some of this address could not be parsed." : "" };
+  field.error = !!stateAfter.error;
+  field.errorText = stateAfter.errorText || "";
 }
 
 /**
@@ -1036,6 +1043,8 @@ function bindDestParse() {
   var map = {
     "to-name": "name",
     "to-company": "company",
+    "to-phone": "phone",
+    "to-email": "email",
     "to-address": "street",
     "to-unit": "unit",
     "to-city": "city",
@@ -1086,6 +1095,8 @@ function bindShipFromParse(containerId) {
   var map = {
     name: "name",
     company: "company",
+    phone: "phone",
+    email: "email",
     street: "street",
     unit: "unit",
     city: "city",
