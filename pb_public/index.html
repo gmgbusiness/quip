@@ -5,22 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F2F4F3">
   <title>Quip — Quick Shipping Rates for Ecommerce</title>
-  <!-- Sets data-theme before stylesheets paint so refresh does not flash the wrong theme. -->
+  <!-- Forces light before stylesheets paint and clears any stored quip-theme value. -->
   <script>
     (function () {
-      var value = "system";
       try {
-        var stored = localStorage.getItem("quip-theme");
-        if (stored === "dark" || stored === "light" || stored === "system") {
-          value = stored;
-        }
+        localStorage.removeItem("quip-theme");
       } catch (err) {}
-      document.documentElement.setAttribute("data-theme", value);
-      var dark = value === "dark" || (value !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", "light");
+      document.documentElement.style.colorScheme = "light";
       var meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
-        meta.setAttribute("content", dark ? "#302B27" : "#F2F4F3");
+        meta.setAttribute("content", "#F2F4F3");
       }
     })();
   </script>
@@ -39,10 +34,7 @@
       <md-icon-button id="bar-back" hidden aria-label="Back" type="button">
         <md-icon>arrow_back</md-icon>
       </md-icon-button>
-      <div class="brand-block">
-        <button type="button" class="brand" id="brand-home" aria-label="Quip — New shipment">Quip</button>
-        <p class="tagline">Quick Shipping Rates for Ecommerce</p>
-      </div>
+      <button type="button" class="brand" id="brand-home" aria-label="Quip — New shipment">Quip</button>
       <div class="bar-actions" id="bar-actions">
         <button type="button" class="bar-text" id="open-rate" data-nav="rate" aria-current="page">New shipment</button>
         <button type="button" class="bar-text" id="open-settings" data-nav="settings">Settings</button>
@@ -373,7 +365,7 @@
               <canvas id="label-canvas" aria-label="4x6 carrier label preview"></canvas>
               <iframe id="label-frame" title="4x6 carrier label print frame"></iframe>
             </div>
-            <p class="support preview-note">4×6 · paper white in dark mode</p>
+            <p class="support preview-note">4×6 · paper white</p>
           </div>
         </div>
         <div class="booked-footer" id="booked-footer" hidden>
@@ -389,14 +381,6 @@
     <section class="screen" id="screen-settings" data-screen="settings" hidden>
       <div class="screen-head">
         <h1 class="md-typescale-headline-small">Settings</h1>
-      </div>
-      <div class="group">
-        <p class="group-label">Appearance</p>
-        <div class="segmented appearance" id="theme-group" role="radiogroup" aria-label="Appearance">
-          <button type="button" role="radio" aria-checked="false" data-theme-choice="dark">Dark</button>
-          <button type="button" role="radio" aria-checked="false" data-theme-choice="light">Light</button>
-          <button type="button" role="radio" aria-checked="true" data-theme-choice="system"><md-icon class="check">check</md-icon>System</button>
-        </div>
       </div>
       <div class="group">
         <p class="group-label">Ship-from addresses</p>
@@ -458,11 +442,14 @@
           <md-icon class="diag-chevron" aria-hidden="true">chevron_right</md-icon>
         </button>
       </div>
-      <div class="actions end">
-        <md-filled-button id="save-settings" type="button">Save</md-filled-button>
+      <!-- Save stays on the content column. GG sits on the same row at the window edge. -->
+      <div class="settings-save-row">
+        <div class="actions end settings-save-inner">
+          <md-filled-button id="save-settings" type="button">Save</md-filled-button>
+        </div>
+        <!-- Decorative signature. Not a control. Hidden from assistive technology. -->
+        <p class="settings-signature" aria-hidden="true">GG</p>
       </div>
-      <!-- Decorative signature. Not a control. Hidden from assistive technology. -->
-      <p class="settings-signature" aria-hidden="true">GG</p>
     </section>
 
     <section class="screen log-screen" id="screen-log" data-screen="log" hidden>

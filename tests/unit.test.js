@@ -1655,7 +1655,7 @@ describe("booked panel helpers", function () {
 });
 
 /**
- * In-memory localStorage stand-in for appearance preference tests.
+ * In-memory localStorage stand-in for light-only theme tests.
  */
 function memoryStorage(initial) {
   var data = Object.assign({}, initial || {});
@@ -1672,11 +1672,17 @@ function memoryStorage(initial) {
     setItem: function (key, value) {
       data[key] = String(value);
     },
+    /**
+     * Removes one stored key.
+     */
+    removeItem: function (key) {
+      delete data[key];
+    },
   };
 }
 
 /**
- * Minimal document stand-in for applyTheme and theme-color updates.
+ * Minimal document stand-in for forceLight and theme-color updates.
  */
 function fakeThemeDocument() {
   var attrs = {};
@@ -1718,109 +1724,84 @@ function fakeThemeDocument() {
 }
 
 /**
- * Appearance preference helpers: storage, effective mode, and chrome sync.
+ * Light-only theme helpers: stored preference is cleared and chrome stays light.
  */
-describe("appearance theme helpers", function () {
+describe("light-only theme helpers", function () {
   /**
-   * A missing stored value defaults to System.
+   * A stored Dark value is removed and does not change the painted mode.
    */
-  it("defaults a missing stored value to system", function () {
-    assert.equal(theme.storedTheme(memoryStorage()), "system");
+  it("clears a stored Dark preference", function () {
+    var storage = memoryStorage({ "quip-theme": "dark" });
+    theme.clearStoredTheme(storage);
+    assert.equal(storage.getItem("quip-theme"), null);
   });
   /**
-   * Invalid stored values fall back to System.
+   * forceLight writes data-theme, color-scheme, and the light theme-color.
    */
-  it("falls back to system for an invalid stored value", function () {
-    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "sepia" })), "system");
-    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "" })), "system");
-  });
-  /**
-   * Dark, Light, and System are the only accepted stored values.
-   */
-  it("reads dark, light, and system from storage", function () {
-    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "dark" })), "dark");
-    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "light" })), "light");
-    assert.equal(theme.storedTheme(memoryStorage({ "quip-theme": "system" })), "system");
-  });
-  /**
-   * Dark and Light ignore the OS. System follows it.
-   */
-  it("resolves the six preference and OS combinations", function () {
-    assert.equal(theme.effectiveTheme("dark", false), "dark");
-    assert.equal(theme.effectiveTheme("dark", true), "dark");
-    assert.equal(theme.effectiveTheme("light", false), "light");
-    assert.equal(theme.effectiveTheme("light", true), "light");
-    assert.equal(theme.effectiveTheme("system", false), "light");
-    assert.equal(theme.effectiveTheme("system", true), "dark");
-  });
-  /**
-   * applyTheme writes data-theme, storage, color-scheme, and theme-color.
-   */
-  it("applies and persists a forced dark preference", function () {
-    var storage = memoryStorage();
+  it("forces light chrome regardless of a leftover preference", function () {
     var doc = fakeThemeDocument();
-    assert.equal(theme.applyTheme("dark", { storage: storage, document: doc, osDark: false }), "dark");
-    assert.equal(storage.getItem("quip-theme"), "dark");
-    assert.equal(doc.documentElement.getAttribute("data-theme"), "dark");
-    assert.equal(doc.documentElement.style.colorScheme, "dark");
-    assert.equal(doc.meta.content, "#302B27");
-  });
-  /**
-   * An invalid apply falls back to System and follows the OS for chrome.
-   */
-  it("applies system when asked to paint an invalid value", function () {
-    var storage = memoryStorage({ "quip-theme": "nope" });
-    var doc = fakeThemeDocument();
-    assert.equal(theme.applyTheme("nope", { storage: storage, document: doc, osDark: true }), "system");
-    assert.equal(storage.getItem("quip-theme"), "system");
-    assert.equal(doc.documentElement.getAttribute("data-theme"), "system");
-    assert.equal(doc.meta.content, "#302B27");
-  });
-  /**
-   * System chrome follows a live OS change without rewriting the stored preference.
-   */
-  it("updates theme-color when the OS changes under system", function () {
-    var doc = fakeThemeDocument();
-    theme.syncThemeChrome("system", { document: doc, osDark: false });
+    assert.equal(theme.forceLight({ document: doc }), "light");
+    assert.equal(doc.documentElement.getAttribute("data-theme"), "light");
+    assert.equal(doc.documentElement.style.colorScheme, "light");
     assert.equal(doc.meta.content, "#F2F4F3");
-    theme.syncThemeChrome("system", { document: doc, osDark: true });
-    assert.equal(doc.meta.content, "#302B27");
-    assert.equal(doc.documentElement.style.colorScheme, "dark");
+  });
+  /**
+   * Boot clears storage and paints light even when Dark was stored.
+   */
+  it("applies light and clears storage on boot", function () {
+    var storage = memoryStorage({ "quip-theme": "dark" });
+    var doc = fakeThemeDocument();
+    assert.equal(theme.applyStoredTheme({ storage: storage, document: doc }), "light");
+    assert.equal(storage.getItem("quip-theme"), null);
+    assert.equal(doc.documentElement.style.colorScheme, "light");
+    assert.equal(doc.meta.content, "#F2F4F3");
+  });
+  /**
+   * Retired Dark, System, and OS helpers are gone from the theme module.
+   */
+  it("drops the Dark Light System preference API", function () {
+    assert.equal(theme.storedTheme, undefined);
+    assert.equal(theme.effectiveTheme, undefined);
+    assert.equal(theme.applyTheme, undefined);
+    assert.equal(theme.osPrefersDark, undefined);
+    assert.equal(theme.syncThemeChrome, undefined);
   });
 });
 
 /**
- * No-flash boot script and CSS token structure for appearance.
+ * No-flash boot script and CSS token structure for light-only appearance.
  */
-describe("appearance boot and tokens", function () {
+describe("light-only boot and tokens", function () {
   /**
-   * The inline head script sets data-theme before stylesheets.
+   * The inline head script clears quip-theme and forces light before stylesheets.
    */
-  it("sets data-theme in index.html before theme.css", function () {
+  it("forces light in index.html before theme.css", function () {
     var html = fs.readFileSync(path.join(__dirname, "../pb_public/index.html"), "utf8");
-    var scriptAt = html.indexOf('localStorage.getItem("quip-theme")');
+    var scriptAt = html.indexOf('localStorage.removeItem("quip-theme")');
     var cssAt = html.indexOf('href="/css/theme.css"');
     assert.ok(scriptAt > 0);
     assert.ok(cssAt > scriptAt);
-    assert.match(html, /aria-label="Appearance"/);
-    assert.match(html, /data-theme-choice="dark"/);
-    assert.match(html, /data-theme-choice="light"/);
-    assert.match(html, /data-theme-choice="system"/);
+    assert.match(html, /colorScheme = "light"/);
+    assert.match(html, /#F2F4F3/);
+    assert.doesNotMatch(html, /prefers-color-scheme/);
+    assert.doesNotMatch(html, /aria-label="Appearance"/);
+    assert.doesNotMatch(html, /data-theme-choice=/);
+    assert.doesNotMatch(html, /id="theme-group"/);
   });
   /**
-   * Dark hex values live once; forced Dark and System remap onto those aliases.
+   * Dark token aliases and OS-dark remaps are removed. Label paper stays white.
    */
-  it("stores dark colour values once and keys CSS off data-theme", function () {
+  it("keeps light tokens only and leaves label paper white", function () {
     var css = fs.readFileSync(path.join(__dirname, "../pb_public/css/theme.css"), "utf8");
-    assert.equal((css.match(/--dark-surface: #302B27;/g) || []).length, 1);
-    assert.equal((css.match(/#302B27/g) || []).length >= 1, true);
-    assert.match(css, /:root\[data-theme="dark"\]/);
-    assert.match(css, /:root\[data-theme="system"\]/);
-    assert.match(css, /:root\[data-theme="light"\]/);
-    assert.match(css, /--surface: var\(--dark-surface\)/);
+    assert.doesNotMatch(css, /--dark-surface:/);
+    assert.doesNotMatch(css, /prefers-color-scheme:\s*dark/);
+    assert.doesNotMatch(css, /:root\[data-theme="dark"\]/);
+    assert.doesNotMatch(css, /:root\[data-theme="system"\]/);
+    assert.match(css, /color-scheme: light;/);
+    assert.match(css, /--surface: #F2F4F3;/);
     assert.match(css, /--label-paper: #FFFFFF;/);
     assert.equal((css.match(/--label-paper:/g) || []).length, 1);
-    assert.doesNotMatch(css, /--label-paper: var\(--dark-/);
+    assert.match(css, /--bar-height: 64px;/);
   });
 });
 
@@ -1897,7 +1878,7 @@ describe("vertical rhythm", function () {
     var html = readPublic("index.html");
     assert.match(html, /<p class="group-label">Location type<\/p>/);
     assert.match(html, /id="loc-group"/);
-    assert.match(html, /class="group-label">Appearance<\/p>/);
+    assert.doesNotMatch(html, /class="group-label">Appearance<\/p>/);
   });
 
   /**
@@ -1924,13 +1905,14 @@ describe("home navigation", function () {
 
   /**
    * The Fraunces logotype is a real button with the specified accessible name.
-   * The tagline sits under the logotype. The step label is gone from the app bar.
+   * The app bar has no tagline subtitle. The step label is gone from the app bar.
    */
   it("makes the logotype a labelled home button", function () {
     var html = readPublic("index.html");
     assert.match(html, /<button type="button" class="brand" id="brand-home" aria-label="Quip — New shipment">Quip<\/button>/);
     assert.doesNotMatch(html, /<span class="brand">Quip<\/span>/);
-    assert.match(html, /id="brand-home"[\s\S]*class="tagline">Quick Shipping Rates for Ecommerce/);
+    assert.doesNotMatch(html, /class="tagline"/);
+    assert.doesNotMatch(html, /Quick Shipping Rates for Ecommerce<\/p>/);
     assert.doesNotMatch(html, /id="step"/);
     assert.doesNotMatch(html, /id="env-indicator"/);
     assert.doesNotMatch(html, /id="brand-home"[^>]*data-nav=/);
@@ -2200,12 +2182,12 @@ describe("API log in Settings", function () {
   }
 
   /**
-   * Settings order is Appearance, Ship-from, API keys, Diagnostics, Save. Default box is gone.
+   * Settings order is Ship-from, API keys, Diagnostics, Save. Appearance and Default box are gone.
    */
   it("places the Diagnostics group after API keys and before Save", function () {
     var html = readPublic("index.html");
     var settings = html.slice(html.indexOf('id="screen-settings"'), html.indexOf('id="screen-log"'));
-    assert.ok(settings.indexOf(">Appearance<") < settings.indexOf(">Ship-from addresses<"));
+    assert.doesNotMatch(settings, />Appearance</);
     assert.ok(settings.indexOf(">Ship-from addresses<") < settings.indexOf(">API keys<"));
     assert.ok(settings.indexOf(">API keys<") < settings.indexOf(">Diagnostics<"));
     assert.ok(settings.indexOf(">Diagnostics<") < settings.indexOf('id="save-settings"'));
@@ -2215,6 +2197,8 @@ describe("API log in Settings", function () {
     assert.match(settings, />API log</);
     assert.match(settings, /Carrier and Places calls, newest first\. Keys redacted\./);
     assert.match(settings, /class="settings-signature" aria-hidden="true">GG</);
+    assert.ok(settings.indexOf('id="save-settings"') < settings.indexOf('class="settings-signature"'));
+    assert.match(settings, /class="settings-save-row"/);
   });
 
   /**
@@ -2289,7 +2273,7 @@ describe("API log in Settings", function () {
 });
 
 /**
- * Issue 40: user-facing copy, log gate, tagline, GG, and zero-start boxes.
+ * Issue 40: user-facing copy, log gate, GG, and zero-start boxes.
  */
 describe("issue 40 batch", function () {
   /**
@@ -2392,14 +2376,16 @@ describe("issue 40 batch", function () {
   });
 
   /**
-   * Tagline CSS keeps supporting type and nowrap so compact width does not shrink it.
+   * Issue 43 drops the tagline. The app bar is a single nowrap row again.
    */
-  it("stacks the tagline under the logotype", function () {
+  it("keeps a single-line app bar without a tagline", function () {
     var css = readPublic("css/app.css");
-    assert.match(css, /\.tagline \{[\s\S]*on-surface-variant/);
-    assert.match(css, /\.tagline \{[\s\S]*white-space: nowrap;/);
-    assert.match(css, /\.bar \{[\s\S]*flex-wrap: wrap;/);
-    assert.match(css, /\.brand-block \{/);
+    var html = readPublic("index.html");
+    assert.doesNotMatch(css, /\.tagline \{/);
+    assert.doesNotMatch(css, /\.brand-block \{/);
+    assert.doesNotMatch(html, /class="tagline"/);
+    assert.match(css, /\.bar \{[\s\S]*flex-wrap: nowrap;/);
+    assert.match(css, /\.bar \{[\s\S]*height: var\(--bar-height\);/);
   });
 
   /**
@@ -2687,5 +2673,73 @@ describe("issue 41 visitors", function () {
     assert.match(hooks, /GET", "\/api\/quip\/visitors"/);
     assert.match(hooks, /loggate.requireSession\(e\);\s*var visitors = require\(__hooks \+ "\/lib\/visitors.js"\)/);
     assert.doesNotMatch(js, /document.cookie.*visit/);
+  });
+});
+
+/**
+ * Issue 43: light mode only, no app-bar subtitle, Appearance removed, GG on the Save row.
+ */
+describe("issue 43 light mode only", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * Dead Appearance toggle code is gone from the browser app.
+   */
+  it("removes Appearance toggle wiring from app.js", function () {
+    var js = readPublic("js/app.js");
+    assert.doesNotMatch(js, /theme-group/);
+    assert.doesNotMatch(js, /chooseAppearance/);
+    assert.doesNotMatch(js, /syncAppearanceControl/);
+    assert.doesNotMatch(js, /onOsColorSchemeChange/);
+    assert.doesNotMatch(js, /prefers-color-scheme/);
+    assert.match(js, /QuipTheme\.applyStoredTheme\(\)/);
+  });
+
+  /**
+   * GG shares the Save row, stays decorative, and uses Creepster.
+   */
+  it("places GG on the Save row at the window edge", function () {
+    var html = readPublic("index.html");
+    var css = readPublic("css/app.css");
+    var settings = html.slice(html.indexOf('id="screen-settings"'), html.indexOf('id="screen-log"'));
+    assert.match(settings, /class="settings-save-row"/);
+    assert.ok(settings.indexOf('id="save-settings"') < settings.indexOf(">GG<"));
+    assert.match(settings, /aria-hidden="true">GG</);
+    assert.match(css, /\.settings-save-row \{[\s\S]*width: 100vw;/);
+    assert.match(css, /\.settings-signature \{[\s\S]*position: absolute;/);
+    assert.match(css, /\.settings-signature \{[\s\S]*right: var\(--layout-margin\);/);
+    assert.match(css, /\.settings-signature \{[\s\S]*Creepster GG/);
+    assert.match(css, /@media \(max-width: 840px\) \{[\s\S]*\.settings-signature \{[\s\S]*clamp\(/);
+  });
+
+  /**
+   * Label preview copy no longer mentions dark mode. Print paper stays white.
+   */
+  it("keeps the label preview paper white without dark-mode copy", function () {
+    var html = readPublic("index.html");
+    var css = readPublic("css/app.css");
+    var themeCss = readPublic("css/theme.css");
+    assert.match(html, /4×6 · paper white/);
+    assert.doesNotMatch(html, /paper white in dark mode/);
+    assert.match(themeCss, /--label-paper: #FFFFFF;/);
+    assert.match(css, /background: var\(--label-paper\);/);
+    assert.match(css, /@media print \{/);
+  });
+
+  /**
+   * Visitors Diagnostics row from issue 41 stays in Settings.
+   */
+  it("keeps the Visitors Diagnostics row", function () {
+    var html = readPublic("index.html");
+    var settings = html.slice(html.indexOf('id="screen-settings"'), html.indexOf('id="screen-log"'));
+    assert.match(settings, /id="open-visitors"/);
+    assert.match(settings, />Visitors</);
+    assert.ok(settings.indexOf(">Ship-from addresses<") < settings.indexOf(">API keys<"));
+    assert.ok(settings.indexOf(">Diagnostics<") < settings.indexOf('id="save-settings"'));
   });
 });

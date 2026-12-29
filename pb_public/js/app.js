@@ -3283,42 +3283,7 @@ function maskedKeyLabel(mask) {
 }
 
 /**
- * Selects the Appearance segment that matches the stored preference.
- * Does not rewrite other Settings fields.
- */
-function syncAppearanceControl() {
-  var group = document.getElementById("theme-group");
-  if (!group || !window.QuipTheme) {
-    return;
-  }
-  selectSegment(group, "data-theme-choice", QuipTheme.storedTheme(), function () {});
-}
-
-/**
- * Applies the chosen appearance immediately and keeps the segmented control in sync.
- * Does not mark Settings dirty and does not require Save.
- */
-function chooseAppearance(value) {
-  if (!window.QuipTheme) {
-    return;
-  }
-  QuipTheme.applyTheme(value);
-  syncAppearanceControl();
-}
-
-/**
- * Updates theme-color when the operating system changes while System is selected.
- */
-function onOsColorSchemeChange() {
-  if (!window.QuipTheme) {
-    return;
-  }
-  QuipTheme.syncThemeChrome(QuipTheme.storedTheme());
-}
-
-/**
  * Fills Settings fields from public masked settings.
- * Appearance is restored from localStorage and is not part of the saved payload.
  * Visitor counts load with Settings and never block the form.
  */
 function fillSettingsForm() {
@@ -3328,7 +3293,6 @@ function fillSettingsForm() {
   setFieldValue("environment", settings.environment || "test");
   setFieldValue("replace-key-entry", "");
   renderAddressList();
-  syncAppearanceControl();
   loadVisitorsRow();
 }
 
@@ -3727,6 +3691,7 @@ function bindOtp() {
 
 /**
  * Wires every control after Material Web is defined.
+ * Light-only boot clears any leftover quip-theme value.
  */
 function bindUi() {
   /*
@@ -4024,16 +3989,8 @@ function bindUi() {
     state.pickup = value;
     setHidden("times", value !== "pickup");
   });
-  bindSegmented("theme-group", "data-theme-choice", chooseAppearance);
   if (window.QuipTheme) {
     QuipTheme.applyStoredTheme();
-    syncAppearanceControl();
-    if (window.matchMedia) {
-      /**
-       * Keeps theme-color in sync when the OS scheme changes under System.
-       */
-      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", onOsColorSchemeChange);
-    }
   }
   window.addEventListener("scroll", updateAppBarScroll, { passive: true });
   /**
