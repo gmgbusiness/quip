@@ -39,10 +39,11 @@
       <md-icon-button id="bar-back" hidden aria-label="Back" type="button">
         <md-icon>arrow_back</md-icon>
       </md-icon-button>
-      <span class="brand">Quip</span>
+      <button type="button" class="brand" id="brand-home" aria-label="Quip — Get a rate">Quip</button>
       <span class="env-status" id="env-indicator" hidden></span>
       <span class="step" id="step"></span>
       <div class="bar-actions" id="bar-actions">
+        <button type="button" class="bar-text" id="open-rate" data-nav="rate" aria-current="page">Get a rate</button>
         <button type="button" class="bar-text" id="open-log" data-nav="log">Log</button>
         <button type="button" class="bar-text" id="open-settings" data-nav="settings">Settings</button>
         <!-- TEMPORARY (issue 18): logout is commented out so testing can proceed without sign-in. Restore by uncommenting.

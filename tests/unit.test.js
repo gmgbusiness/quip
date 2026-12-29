@@ -1578,3 +1578,68 @@ describe("vertical rhythm", function () {
     assert.match(js, /pairNeedsReserve && !fieldHasSupportingText\(field\)/);
   });
 });
+
+/**
+ * Home routes from the logotype and the app-bar Get a rate action.
+ */
+describe("home navigation", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * The Fraunces logotype is a real button with the specified accessible name.
+   * Environment status stays a sibling outside that control.
+   */
+  it("makes the logotype a labelled home button", function () {
+    var html = readPublic("index.html");
+    assert.match(html, /<button type="button" class="brand" id="brand-home" aria-label="Quip — Get a rate">Quip<\/button>/);
+    assert.doesNotMatch(html, /<span class="brand">Quip<\/span>/);
+    assert.match(html, /id="brand-home"[\s\S]*id="env-indicator"/);
+    assert.doesNotMatch(html, /id="brand-home"[^>]*data-nav=/);
+  });
+
+  /**
+   * Medium and expanded app bars carry Get a rate before Log and Settings.
+   */
+  it("adds a labelled Get a rate app-bar action", function () {
+    var html = readPublic("index.html");
+    var actions = html.match(/<div class="bar-actions" id="bar-actions">[\s\S]*?<\/div>/);
+    assert.ok(actions);
+    assert.match(actions[0], /id="open-rate" data-nav="rate"/);
+    assert.ok(actions[0].indexOf('id="open-rate"') < actions[0].indexOf('id="open-log"'));
+    assert.ok(actions[0].indexOf('id="open-log"') < actions[0].indexOf('id="open-settings"'));
+    assert.match(html, /id="nav-rate" data-nav="rate"/);
+  });
+
+  /**
+   * Logotype rendering stays Fraunces with a 48px target, pointer cursor, and no pill.
+   */
+  it("keeps logotype rendering and adds a 48px home target", function () {
+    var css = readPublic("css/app.css");
+    assert.match(css, /\.brand \{[\s\S]*font-family: "Fraunces Quip", "Fraunces", serif;/);
+    assert.match(css, /\.brand \{[\s\S]*font-size: 28px;/);
+    assert.match(css, /\.brand \{[\s\S]*font-weight: 600;/);
+    assert.match(css, /\.brand \{[\s\S]*min-height: var\(--touch\);/);
+    assert.match(css, /\.brand \{[\s\S]*cursor: pointer;/);
+    assert.match(css, /\.brand \{[\s\S]*text-decoration: none;/);
+    assert.doesNotMatch(css, /\.brand\[aria-current/);
+    assert.match(css, /\.brand:focus-visible,/);
+    assert.match(css, /\.bar-text:focus-visible,/);
+  });
+
+  /**
+   * Both home controls call the existing rate return path; the logotype is a no-op on Get a rate.
+   */
+  it("wires both home controls to Get a rate", function () {
+    var js = readPublic("js/app.js");
+    assert.match(js, /function openRate\(\) \{\s*showScreen\("rate"\);/);
+    assert.match(js, /function openRateFromBrand\(\) \{\s*if \(state\.screen === "rate"\) \{\s*return;/);
+    assert.match(js, /getElementById\("open-rate"\)\.addEventListener\("click", openRate\)/);
+    assert.match(js, /getElementById\("brand-home"\)\.addEventListener\("click", openRateFromBrand\)/);
+    assert.match(js, /getElementById\("nav-rate"\)\.addEventListener\("click", openRate\)/);
+  });
+});
