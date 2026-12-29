@@ -489,8 +489,9 @@ md-outlined-select {
 }
 
 /* Textarea hosts stay block-level and full width. Single-line fields keep
-   display:flex. Material sizes the outlined container from percentage height,
-   so the host must not become a shrink-to-fit flex item. */
+   display:flex. Material sizes the outlined container from percentage height.
+   Host min-height alone cannot restore a collapsed outline; script content-sizes
+   the shadow field. */
 md-outlined-text-field[type="textarea"] {
   display: block;
   width: 100%;
