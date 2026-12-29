@@ -624,38 +624,10 @@ function updateNavigation(name) {
 }
 
 /**
- * Returns true when the current focus target is gone after a screen change.
- * App-bar actions that stay visible keep focus. Hidden flow buttons do not.
- */
-function screenFocusWasLost() {
-  var active = document.activeElement;
-  if (!active || active === document.body || active === document.documentElement) {
-    return true;
-  }
-  if (typeof active.closest !== "function") {
-    return false;
-  }
-  var hostScreen = active.closest(".screen");
-  return !!(hostScreen && hostScreen.hidden);
-}
-
-/**
- * Moves focus onto the visible screen section when the previous target is hidden.
- * The section uses tabindex -1, so Tab order is unchanged. The accessible name is the aria-label.
- */
-function focusVisibleScreen() {
-  var visible = document.querySelector('.screen[data-screen="' + state.screen + '"]');
-  if (visible && typeof visible.focus === "function") {
-    visible.focus();
-  }
-}
-
-/**
  * Switches the visible screen and updates the top bar and selected actions.
  * Returning from Log or Visitors to Settings can keep the previous Settings scroll position.
  * Leaving Log or Visitors drops the unlock so the next visit asks for the password again.
- * Screen names live on each section aria-label; the app bar no longer shows a step label.
- * If the control that caused the change is now hidden, focus lands on the visible section.
+ * Step names live in each screen heading; the app bar no longer shows a step label.
  */
 function showScreen(name) {
   var restoreSettings = name === "settings" && state.restoreSettingsView;
@@ -678,9 +650,6 @@ function showScreen(name) {
     window.scrollTo(0, 0);
   }
   updateAppBarScroll();
-  if (screenFocusWasLost()) {
-    focusVisibleScreen();
-  }
 }
 
 /**
@@ -1414,8 +1383,7 @@ function bindShipFromParse(containerId) {
  * The card is a 12px field stack so it follows the same control rhythm as
  * the screen groups, with no field margin-bottom. After the form is in the
  * DOM, the Paste address textarea is content-sized so Material percentage
- * heights cannot collapse the outline. Optional marking stays on the fields;
- * the required-convention line is gone with the screen title headers.
+ * heights cannot collapse the outline.
  */
 function renderAddressForm(containerId, address) {
   var root = document.getElementById(containerId);
@@ -1437,6 +1405,7 @@ function renderAddressForm(containerId, address) {
   root.hidden = false;
   state.fromParse = { applied: false, handEdited: {}, applying: false };
   root.innerHTML =
+    '<p class="support">Required unless marked optional.</p>' +
     '<md-outlined-text-field data-addr-paste type="textarea" rows="4" label="Paste address (optional)" supporting-text="Paste or type a full address. Parsed when you paste or leave this field."></md-outlined-text-field>' +
     '<md-outlined-text-field data-addr="label" label="Label" required no-asterisk value="' + escapeAttr(current.label) + '"></md-outlined-text-field>' +
     '<md-outlined-text-field data-addr="name" label="Contact name" required no-asterisk value="' + escapeAttr(current.name) + '" autocomplete="name"></md-outlined-text-field>' +

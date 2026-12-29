@@ -53,8 +53,9 @@
 
   <main>
     <!-- TEMPORARY (issue 18): sign-in is commented out so testing can proceed without login. Restore by uncommenting.
-    <section class="screen" id="screen-login" data-screen="login" aria-label="Sign in" tabindex="-1">
+    <section class="screen" id="screen-login" data-screen="login">
       <div class="auth">
+        <h1 class="md-typescale-headline-small">Sign in</h1>
         <md-outlined-text-field id="email" type="email" label="Email" autocomplete="username"></md-outlined-text-field>
         <md-outlined-text-field id="password" type="password" label="Password" autocomplete="current-password"></md-outlined-text-field>
         <p class="err" id="login-err" hidden>Wrong email or password.</p>
@@ -64,8 +65,9 @@
     -->
 
     <!-- TEMPORARY (issue 18): two-factor is commented out so testing can proceed without login. Restore by uncommenting.
-    <section class="screen" id="screen-2fa" data-screen="2fa" hidden aria-label="Two-factor code" tabindex="-1">
+    <section class="screen" id="screen-2fa" data-screen="2fa" hidden>
       <div class="auth">
+        <h1 class="md-typescale-headline-small">Two-factor code</h1>
         <p class="support">Dummy verification — any 6 digits</p>
         <div class="otp" role="group" aria-label="Six-digit code">
           <md-outlined-text-field class="otp-box" inputmode="numeric" aria-label="Digit 1"></md-outlined-text-field>
@@ -82,7 +84,11 @@
     </section>
     -->
 
-    <section class="screen" id="screen-rate" data-screen="rate" aria-label="New shipment" tabindex="-1">
+    <section class="screen" id="screen-rate" data-screen="rate">
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">New shipment</h1>
+        <p class="support">Required unless marked optional.</p>
+      </div>
       <div class="group">
         <p class="group-label">Ship from</p>
         <div class="group-body">
@@ -161,7 +167,11 @@
       </div>
     </section>
 
-    <section class="screen" id="screen-customs" data-screen="customs" hidden aria-label="Customs" tabindex="-1">
+    <section class="screen" id="screen-customs" data-screen="customs" hidden>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Customs</h1>
+        <p class="support">Required unless marked optional.</p>
+      </div>
       <div class="group-body">
         <div id="products"></div>
         <md-outlined-button id="add-product" type="button">Add product</md-outlined-button>
@@ -194,12 +204,13 @@
       </div>
     </section>
 
-    <section class="screen" id="screen-rates" data-screen="rates" hidden aria-label="Rates" tabindex="-1">
+    <section class="screen" id="screen-rates" data-screen="rates" hidden>
       <div class="progress-block" id="rate-progress" hidden>
         <md-linear-progress indeterminate aria-label="Loading rates"></md-linear-progress>
         <p class="support" id="rate-wait">Waiting for rates…</p>
       </div>
       <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Rates</h1>
         <p class="support" id="rate-summary"></p>
         <p class="support" id="rate-default-note">Cheapest rate is selected by default.</p>
       </div>
@@ -214,10 +225,14 @@
       </div>
     </section>
 
-    <section class="screen" id="screen-booking" data-screen="booking" hidden aria-label="Booking details" tabindex="-1">
+    <section class="screen" id="screen-booking" data-screen="booking" hidden>
       <div class="progress-block" id="pay-progress" hidden>
         <md-linear-progress indeterminate aria-label="Loading payment methods"></md-linear-progress>
         <p class="support" id="pay-wait">Loading payment methods…</p>
+      </div>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Booking details</h1>
+        <p class="support">Required unless marked optional.</p>
       </div>
       <div class="group">
         <p class="group-label">Ship from</p>
@@ -266,7 +281,7 @@
       </div>
     </section>
 
-    <section class="screen booked-screen" id="screen-booked" data-screen="booked" hidden aria-label="Shipment booked" tabindex="-1">
+    <section class="screen booked-screen" id="screen-booked" data-screen="booked" hidden>
       <div class="progress-block" id="book-progress" hidden>
         <md-linear-progress indeterminate aria-label="Loading label"></md-linear-progress>
       </div>
@@ -363,7 +378,10 @@
       </div>
     </section>
 
-    <section class="screen" id="screen-settings" data-screen="settings" hidden aria-label="Settings" tabindex="-1">
+    <section class="screen" id="screen-settings" data-screen="settings" hidden>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Settings</h1>
+      </div>
       <div class="group">
         <p class="group-label">Ship-from addresses</p>
         <div class="group-body">
@@ -434,8 +452,9 @@
       </div>
     </section>
 
-    <section class="screen log-screen" id="screen-log" data-screen="log" hidden aria-label="API log" tabindex="-1">
+    <section class="screen log-screen" id="screen-log" data-screen="log" hidden>
       <div class="screen-head">
+        <h1 class="md-typescale-headline-small">API log</h1>
         <p class="support" id="log-support" hidden>Carrier and Places calls, newest first. API keys are redacted.</p>
         <p class="support" id="log-retention" hidden></p>
       </div>
@@ -478,8 +497,9 @@
       </div>
     </section>
 
-    <section class="screen log-screen" id="screen-visitors" data-screen="visitors" hidden aria-label="Visitors" tabindex="-1">
+    <section class="screen log-screen" id="screen-visitors" data-screen="visitors" hidden>
       <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Visitors</h1>
         <p class="support" id="visitors-screen-support" hidden>Approximate counts from hashed page loads. Raw IP and user-agent are not stored.</p>
       </div>
       <div class="log-gate" id="visitors-gate">

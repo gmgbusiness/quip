@@ -2802,10 +2802,10 @@ describe("paste address textarea height", function () {
 });
 
 /**
- * Issue 49: screen title h1 headers and the required-convention line are gone.
- * Booked confirmation, locked headings, group labels, and Diagnostics headlines stay.
+ * Issue 51: restore screen title h1 headers and the required-convention line
+ * to the pre-removal wording, type scale, and rhythm.
  */
-describe("issue 49 remove screen title headers", function () {
+describe("issue 51 restore screen titles", function () {
   /**
    * Reads a public UI file as UTF-8 text.
    */
@@ -2814,42 +2814,51 @@ describe("issue 49 remove screen title headers", function () {
   }
 
   /**
-   * Listed screens have no title h1 and no required-convention line.
-   * Commented sign-in markup is included so a restore cannot bring the headers back.
+   * All nine listed screens carry the former title h1, including commented sign-in markup.
    */
-  it("removes every listed screen title and the required-convention line", function () {
+  it("restores every listed screen title h1", function () {
+    var html = readPublic("index.html");
+    assert.match(html, /<h1 class="md-typescale-headline-small">Sign in<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Two-factor code<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">New shipment<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Customs<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Rates<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Booking details<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Settings<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">API log<\/h1>/);
+    assert.match(html, /<h1 class="md-typescale-headline-small">Visitors<\/h1>/);
+  });
+
+  /**
+   * New shipment, Customs, and Booking details show the required-convention line under the title.
+   * The inline ship-from address form keeps the same line, matching pre-removal main.
+   */
+  it("restores the required-convention lines", function () {
     var html = readPublic("index.html");
     var js = readPublic("js/app.js");
-    assert.doesNotMatch(html, /<h1[^>]*>Sign in<\/h1>/);
-    assert.doesNotMatch(html, /<h1[^>]*>Two-factor code<\/h1>/);
-    assert.doesNotMatch(html, /<h1[^>]*>New shipment<\/h1>/);
-    assert.doesNotMatch(html, /<h1[^>]*>Customs<\/h1>/);
-    assert.doesNotMatch(html, /<h1[^>]*>Rates<\/h1>/);
-    assert.doesNotMatch(html, /<h1[^>]*>Booking details<\/h1>/);
-    assert.doesNotMatch(html, /<h1[^>]*>Settings<\/h1>/);
-    assert.doesNotMatch(html, /<h1[^>]*>API log<\/h1>/);
-    assert.doesNotMatch(html, /<h1[^>]*>Visitors<\/h1>/);
-    assert.doesNotMatch(html, /Required unless marked optional\./);
-    assert.doesNotMatch(js, /Required unless marked optional\./);
+    var rate = html.slice(html.indexOf('id="screen-rate"'), html.indexOf('id="screen-customs"'));
+    var customs = html.slice(html.indexOf('id="screen-customs"'), html.indexOf('id="screen-rates"'));
+    var booking = html.slice(html.indexOf('id="screen-booking"'), html.indexOf('id="screen-booked"'));
+    assert.match(rate, /<h1 class="md-typescale-headline-small">New shipment<\/h1>\s*<p class="support">Required unless marked optional\.<\/p>/);
+    assert.match(customs, /<h1 class="md-typescale-headline-small">Customs<\/h1>\s*<p class="support">Required unless marked optional\.<\/p>/);
+    assert.match(booking, /<h1 class="md-typescale-headline-small">Booking details<\/h1>\s*<p class="support">Required unless marked optional\.<\/p>/);
+    assert.equal((html.match(/Required unless marked optional\./g) || []).length, 3);
+    assert.match(js, /'<p class="support">Required unless marked optional\.<\/p>'/);
   });
 
   /**
-   * New shipment and Settings start with the first group, matching the issue mock-up.
+   * New shipment title and required line sit in screen-head, then Ship from, matching the issue mock-up.
    */
-  it("starts New shipment and Settings with the first group", function () {
+  it("places the New shipment title and required line above Ship from", function () {
     var html = readPublic("index.html");
     var rate = html.slice(html.indexOf('id="screen-rate"'), html.indexOf('id="screen-customs"'));
-    var settings = html.slice(html.indexOf('id="screen-settings"'), html.indexOf('id="screen-log"'));
-    assert.match(rate, /id="screen-rate"[^>]*>\s*<div class="group">\s*<p class="group-label">Ship from<\/p>/);
-    assert.match(settings, /id="screen-settings"[^>]*>\s*<div class="group">\s*<p class="group-label">Ship-from addresses<\/p>/);
-    assert.doesNotMatch(rate, /screen-head/);
-    assert.doesNotMatch(settings, /screen-head/);
+    assert.match(rate, /id="screen-rate"[^>]*>\s*<div class="screen-head">\s*<h1 class="md-typescale-headline-small">New shipment<\/h1>\s*<p class="support">Required unless marked optional\.<\/p>\s*<\/div>\s*<div class="group">\s*<p class="group-label">Ship from<\/p>/);
   });
 
   /**
-   * Status and content headings stay: booked confirmation, locked gates, group labels, Diagnostics rows.
+   * Booked confirmation, locked headings, and group labels stay as they were.
    */
-  it("keeps booked confirmation, locked headings, group labels, and Diagnostics headlines", function () {
+  it("keeps booked confirmation, locked headings, and group labels", function () {
     var html = readPublic("index.html");
     assert.match(html, /id="booked-title">Shipment booked</);
     assert.match(html, /<h1 class="md-typescale-headline-small booked-title-row">/);
@@ -2857,65 +2866,43 @@ describe("issue 49 remove screen title headers", function () {
     assert.match(html, /<h2 class="md-typescale-title-medium">Visitor count is locked<\/h2>/);
     assert.match(html, /<p class="group-label">Ship from<\/p>/);
     assert.match(html, /<p class="group-label">Ship-from addresses<\/p>/);
-    assert.match(html, /<span class="list-row-title">API log<\/span>/);
-    assert.match(html, /<span class="list-row-title">Visitors<\/span>/);
-    assert.match(html, /Cheapest rate is selected by default\./);
-    assert.match(html, /id="log-support"/);
-    assert.match(html, /id="visitors-screen-support"/);
   });
 
   /**
-   * Each screen section keeps an accessible name after the visible title is removed.
+   * Restored h1 titles name the screens. Replacement section aria-labels and issue 49 focus helpers stay gone.
    */
-  it("names every screen section with aria-label", function () {
-    var html = readPublic("index.html");
-    assert.match(html, /id="screen-login"[^>]*aria-label="Sign in"/);
-    assert.match(html, /id="screen-2fa"[^>]*aria-label="Two-factor code"/);
-    assert.match(html, /id="screen-rate"[^>]*aria-label="New shipment"/);
-    assert.match(html, /id="screen-customs"[^>]*aria-label="Customs"/);
-    assert.match(html, /id="screen-rates"[^>]*aria-label="Rates"/);
-    assert.match(html, /id="screen-booking"[^>]*aria-label="Booking details"/);
-    assert.match(html, /id="screen-booked"[^>]*aria-label="Shipment booked"/);
-    assert.match(html, /id="screen-settings"[^>]*aria-label="Settings"/);
-    assert.match(html, /id="screen-log"[^>]*aria-label="API log"/);
-    assert.match(html, /id="screen-visitors"[^>]*aria-label="Visitors"/);
-  });
-
-  /**
-   * Optional field marks stay. Validation still uses required on the same fields.
-   */
-  it("keeps optional field marks and required validation attributes", function () {
+  it("does not duplicate accessible names or keep issue 49 focus helpers", function () {
     var html = readPublic("index.html");
     var js = readPublic("js/app.js");
-    assert.match(html, /label="Paste address \(optional\)"/);
-    assert.match(html, /label="Company \(optional\)"/);
-    assert.match(html, /id="to-name"[^>]*required no-asterisk/);
-    assert.match(html, /id="to-address"[^>]*required no-asterisk/);
-    assert.match(js, /label="Company \(optional\)"/);
-    assert.match(js, /data-addr="name" label="Contact name" required no-asterisk/);
+    assert.doesNotMatch(html, /id="screen-login"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-2fa"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-rate"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-customs"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-rates"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-booking"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-settings"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-log"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-visitors"[^>]*aria-label=/);
+    assert.doesNotMatch(html, /id="screen-rate"[^>]*tabindex="-1"/);
+    assert.doesNotMatch(html, /id="screen-settings"[^>]*tabindex="-1"/);
+    assert.doesNotMatch(js, /function screenFocusWasLost/);
+    assert.doesNotMatch(js, /function focusVisibleScreen/);
   });
 
   /**
-   * Empty locked Log and Visitors heads collapse. Screen padding stays the existing 24px rhythm.
+   * Screen-head gap and heading type scale match the pre-removal rhythm.
    */
-  it("collapses empty screen heads and keeps standard screen top padding", function () {
+  it("keeps pre-removal screen-head spacing and type scale", function () {
     var css = readPublic("css/app.css");
-    assert.match(css, /\.screen \{[\s\S]*padding: var\(--space-5\) 0 var\(--space-6\);/);
-    assert.match(css, /\.screen-head:not\(:has\(:not\(\[hidden\]\)\)\) \{\s*display: none;/);
-    assert.match(css, /\.screen:focus \{\s*outline: none;/);
-  });
-
-  /**
-   * Screen change keeps focus on a still-visible control, otherwise lands on the named section.
-   */
-  it("moves focus to the visible screen only when the previous target is gone", function () {
-    var js = readPublic("js/app.js");
-    var html = readPublic("index.html");
-    assert.match(js, /function screenFocusWasLost\(\)/);
-    assert.match(js, /function focusVisibleScreen\(\)/);
-    assert.match(js, /if \(screenFocusWasLost\(\)\) \{\s*focusVisibleScreen\(\);/);
-    assert.match(js, /visible\.focus\(\)/);
-    assert.match(html, /id="screen-rate"[^>]*tabindex="-1"/);
-    assert.match(html, /id="screen-settings"[^>]*tabindex="-1"/);
+    var theme = readPublic("css/theme.css");
+    assert.match(css, /\.screen-head \{[\s\S]*gap: var\(--space-2\);/);
+    assert.match(css, /\.screen \{[\s\S]*gap: var\(--space-5\);/);
+    assert.match(css, /padding: var\(--space-5\) 0 var\(--space-6\);/);
+    assert.match(css, /\.screen-head h1,[\s\S]*margin: 0;/);
+    assert.match(theme, /--type-headline: 24px;/);
+    assert.match(theme, /--type-support: 12px;/);
+    assert.match(theme, /h1 \{[\s\S]*margin: 0;/);
+    assert.doesNotMatch(css, /\.screen-head:not\(:has\(:not\(\[hidden\]\)\)\)/);
+    assert.doesNotMatch(css, /\.screen:focus \{\s*outline: none;/);
   });
 });
