@@ -1133,6 +1133,7 @@ function destinationAddress() {
 
 /**
  * Builds the quote payload sent to Freightcom hooks.
+ * Destination delivery is always to the entered address.
  */
 function buildQuote() {
   return {
@@ -1141,7 +1142,6 @@ function buildQuote() {
     boxes: state.boxes,
     service: state.service,
     signatureRequired: document.getElementById("sig").selected,
-    deliverToPostOffice: document.getElementById("post-office").selected,
     customs: needsCustoms(fieldValue("to-country")) ? {
       products: state.products,
       duties: state.duties,

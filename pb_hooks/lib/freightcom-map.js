@@ -230,6 +230,7 @@ function normalisePartyAddress(address) {
 /**
  * Builds a Freightcom origin or destination object from a Quip address.
  * Address fields are normalised here so rate, book, and pickup send the same clean shape.
+ * Signature is applied when extras.signatureRequired is set. Delivery is to the address only.
  */
 function party(address, extras) {
   extras = extras || {};
@@ -263,10 +264,6 @@ function party(address, extras) {
     body.signature_requirement = "required";
   } else if (extras.signatureRequired === false) {
     body.signature_requirement = "not-required";
-  }
-  // Deliver to post office switch is sent; office picker is out of this build.
-  if (extras.deliverToPostOffice) {
-    body.deliver_to_post_office = true;
   }
   return body;
 }
@@ -313,6 +310,7 @@ function internationalEmailsReady(quote) {
 
 /**
  * Builds a POST /rate body from the Quip quote form.
+ * Destination extras carry signature only; no post-office delivery field is mapped.
  */
 function rateRequest(quote) {
   var packages = expandPackages(quote.boxes);
@@ -332,7 +330,6 @@ function rateRequest(quote) {
     origin: party(quote.from),
     destination: party(quote.to, {
       signatureRequired: !!quote.signatureRequired,
-      deliverToPostOffice: !!quote.deliverToPostOffice,
     }),
     expected_ship_date: logline.torontoDateParts(new Date()),
     packaging_type: type,
