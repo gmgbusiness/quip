@@ -2906,3 +2906,98 @@ describe("issue 51 restore screen titles", function () {
     assert.doesNotMatch(css, /\.screen:focus \{\s*outline: none;/);
   });
 });
+
+/**
+ * Issue 55: New shipment on the label page wipes destination data for reentry.
+ */
+describe("label page new shipment wipe", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * The booked New shipment button wipes destination, paste, boxes, rates, and booking.
+   * Ship-from and Settings stay. The app-bar New shipment action still keeps the form.
+   */
+  it("wipes destination paste boxes rates and booking from the label page", function () {
+    var js = readPublic("js/app.js");
+    var html = readPublic("index.html");
+    assert.match(html, /<md-outlined-button id="new-shipment" type="button">New shipment<\/md-outlined-button>/);
+    assert.match(js, /document\.getElementById\("new-shipment"\)\.addEventListener\("click", newShipment\)/);
+    assert.match(js, /function newShipment\(\) \{\s*wipingForm = true;\s*clearDestinationFields\(\);\s*clearPasteAddress\(\);\s*clearBoxes\(\);\s*clearRatesAndBooking\(\);\s*rememberFormWipe\(\);/);
+    assert.match(js, /function clearDestinationFields\(\)/);
+    assert.match(js, /"to-name"/);
+    assert.match(js, /"to-company"/);
+    assert.match(js, /"to-address"/);
+    assert.match(js, /"to-city"/);
+    assert.match(js, /"to-province"/);
+    assert.match(js, /"to-postal"/);
+    assert.match(js, /"to-phone"/);
+    assert.match(js, /"to-email"/);
+    assert.match(js, /setFieldValue\("to-country", "CA"\)/);
+    assert.match(js, /function clearPasteAddress\(\) \{[\s\S]*setFieldValue\("to-paste", ""\)/);
+    assert.match(js, /state\.destParse = \{ applied: false, handEdited: \{\}, applying: false \}/);
+    assert.match(js, /function clearBoxes\(\) \{\s*state\.boxes = \[defaultBox\(\)\];/);
+    assert.match(js, /function clearRatesAndBooking\(\) \{[\s\S]*forgetShipment\(\);/);
+    assert.match(js, /setFieldValue\("copies", "1"\)/);
+    assert.match(js, /function clearLabelPreview\(\)/);
+    assert.match(js, /function focusFirstAddressField\(\) \{[\s\S]*getElementById\("to-name"\)/);
+    assert.match(js, /showScreen\("rate"\);\s*focusFirstAddressField\(\);/);
+    var destClear = js.match(/function clearDestinationFields\(\) \{[\s\S]*?\n\}/);
+    var startNew = js.match(/function newShipment\(\) \{[\s\S]*?\n\}/);
+    assert.ok(destClear);
+    assert.ok(startNew);
+    assert.doesNotMatch(destClear[0], /from-select/);
+    assert.doesNotMatch(startNew[0], /fillAddressSelect/);
+    assert.doesNotMatch(startNew[0], /fillSettingsForm/);
+    assert.match(js, /function openRate\(\) \{\s*showScreen\("rate"\);/);
+  });
+
+  /**
+   * Refresh and Back re-apply the wipe from sessionStorage. A leftover shipment
+   * hash does not resume the label page after that wipe.
+   */
+  it("keeps wiped address data from returning on refresh or Back", function () {
+    var js = readPublic("js/app.js");
+    assert.match(js, /var FORM_WIPE_KEY = "quip.formWiped"/);
+    assert.match(js, /sessionStorage\.setItem\(FORM_WIPE_KEY, "1"\)/);
+    assert.match(js, /if \(resumeId && !formWasWiped\(\)\)/);
+    assert.match(js, /if \(formWasWiped\(\)\) \{\s*applyWipedShipmentForm\(\);/);
+    assert.match(js, /window\.addEventListener\("pageshow", onPageShow\)/);
+    assert.match(js, /if \(!event\.persisted \|\| !formWasWiped\(\)\)/);
+    assert.match(js, /function pollShipment\(id, attempt\) \{\s*if \(storedShipmentId\(\) !== id\)/);
+    assert.match(js, /history\.replaceState\(null, "", window\.location\.pathname \+ window\.location\.search\)/);
+  });
+
+  /**
+   * Every wipe helper carries a comment, matching the issue comment rule.
+   */
+  it("comments every wipe helper changed for the label page reset", function () {
+    var js = readPublic("js/app.js");
+    [
+      "clearDestinationFields",
+      "clearPasteAddress",
+      "clearBoxes",
+      "clearRatesAndBooking",
+      "clearLabelPreview",
+      "rememberFormWipe",
+      "formWasWiped",
+      "forgetFormWipe",
+      "applyWipedShipmentForm",
+      "focusFirstAddressField",
+      "newShipment",
+      "afterVerified",
+      "pollShipment",
+      "bindWipedFormInput",
+      "bindWipedFormRestore",
+      "bindUi",
+      "renderBoxes",
+    ].forEach(function (name) {
+      var pattern = new RegExp("/\\*\\*[\\s\\S]*?\\*/\\s*function " + name + "\\(");
+      assert.match(js, pattern);
+    });
+  });
+});
