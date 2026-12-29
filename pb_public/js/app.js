@@ -1381,7 +1381,9 @@ function bindShipFromParse(containerId) {
 /**
  * Builds the inline ship-from address form used on New shipment and Settings.
  * The card is a 12px field stack so it follows the same control rhythm as
- * the screen groups, with no field margin-bottom.
+ * the screen groups, with no field margin-bottom. After the form is in the
+ * DOM, the Paste address textarea is content-sized so Material percentage
+ * heights cannot collapse the outline.
  */
 function renderAddressForm(containerId, address) {
   var root = document.getElementById(containerId);
@@ -1464,6 +1466,9 @@ function renderAddressForm(containerId, address) {
   bindShipFromParse(containerId);
   bindCityAutofillClean(root.querySelector("[data-addr='city']"), root.querySelector("[data-addr='province']"));
   reserveRowSupportingText(root);
+  /**
+   * Content-sizes the ship-from Paste address textarea after the form upgrades.
+   */
   stabilizeTextareaFields(root);
 }
 
@@ -3744,6 +3749,8 @@ function bindOtp() {
 /**
  * Wires every control after Material Web is defined.
  * Light-only boot clears any leftover quip-theme value.
+ * After destination parse is bound, the Paste address textarea is
+ * content-sized so Material percentage heights cannot collapse the outline.
  */
 function bindUi() {
   /*
@@ -4012,6 +4019,9 @@ function bindUi() {
   document.getElementById("to-address").addEventListener("input", onAddressInput);
   bindCityAutofillClean(document.getElementById("to-city"), document.getElementById("to-province"));
   bindDestParse();
+  /**
+   * Content-sizes the destination Paste address textarea after boot.
+   */
   stabilizeTextareaFields(document);
   ["to-name", "to-address", "to-postal", "to-city", "to-province", "to-email"].forEach(function (id) {
     var field = document.getElementById(id);
