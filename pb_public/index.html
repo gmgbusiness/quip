@@ -40,7 +40,6 @@
         <md-icon>arrow_back</md-icon>
       </md-icon-button>
       <button type="button" class="brand" id="brand-home" aria-label="Quip — Get a rate">Quip</button>
-      <span class="env-status" id="env-indicator" hidden></span>
       <span class="step" id="step"></span>
       <div class="bar-actions" id="bar-actions">
         <button type="button" class="bar-text" id="open-rate" data-nav="rate" aria-current="page">Get a rate</button>
@@ -323,7 +322,19 @@
           <div class="booked-toolbar-actions">
             <md-outlined-button id="bol" type="button" hidden>BOL</md-outlined-button>
             <md-outlined-button id="customs-doc" type="button" hidden>Customs</md-outlined-button>
-            <md-filled-button class="print-expanded" id="print-label" type="button">Print label</md-filled-button>
+            <div class="print-group">
+              <div class="stepper" role="group" aria-label="Copies">
+                <md-icon-button id="copies-minus" aria-label="Fewer copies" type="button">
+                  <md-icon>remove</md-icon>
+                </md-icon-button>
+                <md-outlined-text-field class="qty" id="copies" label="Copies" value="1"></md-outlined-text-field>
+                <md-icon-button id="copies-plus" aria-label="More copies" type="button">
+                  <md-icon>add</md-icon>
+                </md-icon-button>
+              </div>
+              <md-filled-button class="print-expanded" id="print-label" type="button">Print label</md-filled-button>
+              <md-filled-button class="print-compact" id="print-label-compact" type="button">Print label</md-filled-button>
+            </div>
           </div>
         </div>
         <div class="booked-body">
@@ -342,6 +353,7 @@
               </div>
               <div id="label-rows"></div>
             </div>
+            <p class="support copies-rule" id="copies-rule">Copies apply to each label.</p>
           </div>
           <div class="booked-preview-col">
             <div class="label-head">
@@ -363,20 +375,7 @@
             <p class="support preview-note">4×6 · paper white in dark mode</p>
           </div>
         </div>
-        <div class="booked-footer">
-          <div class="copies-row">
-            <div class="stepper" role="group" aria-label="Copies">
-              <md-icon-button id="copies-minus" aria-label="Fewer copies" type="button">
-                <md-icon>remove</md-icon>
-              </md-icon-button>
-              <md-outlined-text-field class="qty" id="copies" label="Copies" value="1"></md-outlined-text-field>
-              <md-icon-button id="copies-plus" aria-label="More copies" type="button">
-                <md-icon>add</md-icon>
-              </md-icon-button>
-            </div>
-            <p class="support" id="copies-rule">Copies apply to each label.</p>
-            <md-filled-button class="print-compact" id="print-label-compact" type="button">Print label</md-filled-button>
-          </div>
+        <div class="booked-footer" id="booked-footer" hidden>
           <div class="booked-live" aria-live="polite">
             <p class="support" id="print-note" hidden></p>
             <p class="support" id="booked-resume" hidden>This booking is still processing. The shipment stays on this page after refresh.</p>
