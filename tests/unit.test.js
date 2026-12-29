@@ -2743,3 +2743,60 @@ describe("issue 43 light mode only", function () {
     assert.ok(settings.indexOf(">Diagnostics<") < settings.indexOf('id="save-settings"'));
   });
 });
+
+/**
+ * Issue 47: both Paste address textareas keep four-row height, and compact
+ * field layout does not depend on a host min-height that cannot restore a
+ * collapsed Material outline.
+ */
+describe("paste address textarea height", function () {
+  /**
+   * Reads a public UI file as UTF-8 text.
+   */
+  function readPublic(rel) {
+    return fs.readFileSync(path.join(__dirname, "../pb_public", rel), "utf8");
+  }
+
+  /**
+   * Destination and ship-from both expose a rows=4 Paste address textarea.
+   */
+  it("keeps both Paste address fields as four-row textareas", function () {
+    var html = readPublic("index.html");
+    var js = readPublic("js/app.js");
+    assert.match(html, /id="to-paste" type="textarea" rows="4"/);
+    assert.match(js, /data-addr-paste type="textarea" rows="4"/);
+  });
+
+  /**
+   * Textarea hosts use block layout. Single-line fields and selects stay flex.
+   */
+  it("sets textarea hosts to block without changing single-line flex fields", function () {
+    var css = readPublic("css/app.css");
+    assert.match(css, /md-outlined-text-field,\s*md-outlined-select \{[\s\S]*display: flex;/);
+    assert.match(css, /md-outlined-text-field\[type="textarea"\] \{[\s\S]*display: block;[\s\S]*width: 100%;/);
+  });
+
+  /**
+   * The client content-sizes Material textarea internals and keeps a 128px floor.
+   */
+  it("stabilizes Material textarea percentage heights from script", function () {
+    var js = readPublic("js/app.js");
+    assert.match(js, /function stabilizeTextareaField/);
+    assert.match(js, /function stabilizeTextareaFields/);
+    assert.match(js, /overflow\.style\.height = "auto"/);
+    assert.match(js, /container\.style\.minHeight = "128px"/);
+    assert.match(js, /stabilizeTextareaFields\(document\)/);
+    assert.match(js, /stabilizeTextareaFields\(root\)/);
+  });
+
+  /**
+   * Parse on paste and blur stays wired on both paragraph fields.
+   */
+  it("keeps paste and blur parse on both Paste address fields", function () {
+    var js = readPublic("js/app.js");
+    assert.match(js, /function bindDestParse/);
+    assert.match(js, /function bindShipFromParse/);
+    assert.match(js, /field\.addEventListener\("paste"/);
+    assert.match(js, /field\.addEventListener\("focusout"/);
+  });
+});

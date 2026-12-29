@@ -1464,6 +1464,58 @@ function renderAddressForm(containerId, address) {
   bindShipFromParse(containerId);
   bindCityAutofillClean(root.querySelector("[data-addr='city']"), root.querySelector("[data-addr='province']"));
   reserveRowSupportingText(root);
+  stabilizeTextareaFields(root);
+}
+
+/**
+ * Content-sizes one Material textarea so percentage-height internals cannot
+ * collapse the outline to a thin strip. Host min-height alone does not restore
+ * a collapsed .container; the shadow field has to size from its content.
+ * rows="4" still sets the resting height. The 128px floor is four 24px lines
+ * plus the outlined field padding.
+ */
+function stabilizeTextareaField(host) {
+  /**
+   * Writes content-size rules onto the upgraded outlined field shadow tree.
+   */
+  function apply() {
+    var outlined;
+    var overflow;
+    var container;
+    if (!host || host.getAttribute("type") !== "textarea" || !host.shadowRoot) {
+      return;
+    }
+    outlined = host.shadowRoot.querySelector("md-outlined-field");
+    if (!outlined || !outlined.shadowRoot) {
+      return;
+    }
+    overflow = outlined.shadowRoot.querySelector(".container-overflow");
+    container = outlined.shadowRoot.querySelector(".container");
+    if (overflow) {
+      overflow.style.height = "auto";
+    }
+    if (container) {
+      container.style.height = "auto";
+      container.style.minHeight = "128px";
+      container.style.maxHeight = "none";
+    }
+  }
+  if (!host) {
+    return;
+  }
+  if (host.updateComplete && typeof host.updateComplete.then === "function") {
+    host.updateComplete.then(apply);
+  } else {
+    apply();
+  }
+}
+
+/**
+ * Stabilizes every Paste address textarea under root, including fields that
+ * the address form creates after boot.
+ */
+function stabilizeTextareaFields(root) {
+  $all('md-outlined-text-field[type="textarea"]', root || document).forEach(stabilizeTextareaField);
 }
 
 /**
@@ -3960,6 +4012,7 @@ function bindUi() {
   document.getElementById("to-address").addEventListener("input", onAddressInput);
   bindCityAutofillClean(document.getElementById("to-city"), document.getElementById("to-province"));
   bindDestParse();
+  stabilizeTextareaFields(document);
   ["to-name", "to-address", "to-postal", "to-city", "to-province", "to-email"].forEach(function (id) {
     var field = document.getElementById(id);
     if (!field) {
