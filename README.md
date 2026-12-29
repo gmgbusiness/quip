@@ -39,7 +39,7 @@ Restrict the Google Places key by server IP address and Places APIs. Do not use 
 
 ## API log
 
-The API log records every outbound Freightcom and Places call: timestamp, environment, endpoint, redacted request, response status and body, elapsed time, and transport errors. Open it from the app bar. Download the raw JSONL file from that view. The existing `log.txt` QUOTE/BOOKED history is unchanged. Temporary testing: login is commented out, so anyone who can reach the app URL can open the log.
+The API log records every outbound Freightcom and Places call: timestamp, environment, endpoint, redacted request, response status and body, elapsed time, and transport errors. Open it from Log in the compact bottom navigation or the top app bar. Download the raw JSONL file from that view. The existing `log.txt` QUOTE/BOOKED history is unchanged. Temporary testing: login is commented out, so anyone who can reach the app URL can open the log.
 
 Retention is capped at 500 entries or 2 MB, whichever binds first. Oldest entries are dropped so the volume cannot grow without limit. Diagnostic logging is retried and never fails a rate, book, or poll.
 

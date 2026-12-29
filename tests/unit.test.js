@@ -11,6 +11,7 @@ const fixtures = require("../pb_hooks/lib/fixtures.js");
 const places = require("../pb_hooks/lib/places.js");
 const apilog = require("../pb_hooks/lib/apilog.js");
 const addressParse = require("../pb_public/js/address-parse.js");
+const formValidate = require("../pb_public/js/form-validate.js");
 
 /**
  * Dummy 2FA accepts any six digits and rejects other strings.
@@ -1219,5 +1220,32 @@ describe("live-call block while login is off", function () {
       freightcom.pollShipment("test", "real-live-key", "ship-1");
     }, /Live Freightcom calls are disabled until login returns/);
     assert.equal(calls.length, 0);
+  });
+});
+
+/**
+ * Browser form helpers for postal errors and country search.
+ */
+describe("form validation helpers", function () {
+  /**
+   * An empty Canadian postal code asks for the H2Y 2M4 example.
+   */
+  it("asks for a Canadian postal code when empty", function () {
+    assert.equal(formValidate.postalError("", "CA"), "Enter a postal code like H2Y 2M4.");
+  });
+  /**
+   * A spaced Canadian postal code is accepted.
+   */
+  it("accepts a spaced Canadian postal code", function () {
+    assert.equal(formValidate.postalError("H2Y 2M4", "CA"), "");
+  });
+  /**
+   * Country search matches a name or a two-letter code.
+   */
+  it("filters countries by name or code", function () {
+    var pairs = [["CA", "Canada"], ["US", "United States"], ["GB", "United Kingdom"]];
+    assert.deepEqual(formValidate.filterCountries(pairs, "can"), [["CA", "Canada"]]);
+    assert.deepEqual(formValidate.filterCountries(pairs, "us"), [["US", "United States"]]);
+    assert.equal(formValidate.countryByQuery(pairs, "Canada")[0], "CA");
   });
 });
