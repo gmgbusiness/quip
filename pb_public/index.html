@@ -449,6 +449,14 @@
           </span>
           <md-icon class="diag-chevron" aria-hidden="true">chevron_right</md-icon>
         </button>
+        <!-- Visitors sit under API log. Counts stay behind the same password gate. -->
+        <button type="button" class="diag-row" id="open-visitors">
+          <span class="diag-row-text">
+            <span class="list-row-title">Visitors</span>
+            <span class="list-row-support" id="visitors-support">Count is locked. Unlock with the same password as the API log.</span>
+          </span>
+          <md-icon class="diag-chevron" aria-hidden="true">chevron_right</md-icon>
+        </button>
       </div>
       <div class="actions end">
         <md-filled-button id="save-settings" type="button">Save</md-filled-button>
@@ -499,6 +507,42 @@
         <p class="err" id="log-err" hidden role="alert"></p>
         <p class="support" id="log-empty" hidden>No diagnostic entries yet.</p>
         <div class="log-list" id="log-list"></div>
+      </div>
+    </section>
+
+    <section class="screen log-screen" id="screen-visitors" data-screen="visitors" hidden>
+      <div class="screen-head">
+        <h1 class="md-typescale-headline-small">Visitors</h1>
+        <p class="support" id="visitors-screen-support" hidden>Approximate counts from hashed page loads. Raw IP and user-agent are not stored.</p>
+      </div>
+      <div class="log-gate" id="visitors-gate">
+        <md-filled-card class="log-gate-card">
+          <div class="log-gate-head">
+            <md-icon aria-hidden="true">lock</md-icon>
+            <h2 class="md-typescale-title-medium">Visitor count is locked</h2>
+          </div>
+          <p class="support" id="visitors-gate-copy">Enter your user password to view visitor counts. This is the same password as the API log.</p>
+          <p class="support" id="visitors-setup" hidden>Create a PocketBase user and set a password, then unlock the API log.</p>
+          <md-outlined-text-field id="visitors-password" type="password" label="Password" autocomplete="current-password">
+            <md-icon-button slot="trailing-icon" id="visitors-password-toggle" type="button" aria-label="Show password">
+              <md-icon>visibility</md-icon>
+            </md-icon-button>
+          </md-outlined-text-field>
+          <p class="err" id="visitors-gate-err" hidden role="alert"></p>
+          <div class="actions end">
+            <md-text-button id="visitors-unlock-cancel" type="button">Cancel</md-text-button>
+            <md-filled-button id="visitors-unlock" type="button">Unlock</md-filled-button>
+          </div>
+        </md-filled-card>
+      </div>
+      <div class="group-body" id="visitors-unlocked" hidden>
+        <p class="list-row-title">Visitors</p>
+        <p class="list-row-support" id="visitors-counts">Count unavailable</p>
+        <p class="support" id="visitors-retention">Raw visit rows are kept 90 days. Daily totals are kept after that.</p>
+        <div class="row log-toolbar">
+          <md-outlined-button id="lock-visitors" type="button">Lock</md-outlined-button>
+        </div>
+        <p class="err" id="visitors-err" hidden role="alert"></p>
       </div>
     </section>
   </main>

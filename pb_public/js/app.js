@@ -40,6 +40,7 @@ var state = {
   logEntries: [],
   logOpenId: "",
   logUnlocked: false,
+  visitorsUnlocked: false,
   settingsScrollY: 0,
   restoreSettingsView: false,
   destParse: { applied: false, handEdited: {}, applying: false },
@@ -597,10 +598,10 @@ function whenMaterialReady() {
 
 /**
  * Returns the navigation destination for a screen. Flow screens keep New shipment.
- * Log is reached from Settings, so Settings stays the current destination.
+ * Log and Visitors are reached from Settings, so Settings stays the current destination.
  */
 function navDestination(name) {
-  if (name === "log" || name === "settings") {
+  if (name === "log" || name === "visitors" || name === "settings") {
     return "settings";
   }
   return "rate";
@@ -624,13 +625,13 @@ function updateNavigation(name) {
 
 /**
  * Switches the visible screen and updates the top bar and selected actions.
- * Returning from Log to Settings can keep the previous Settings scroll position.
- * Leaving Log drops the unlock so the next visit asks for the password again.
+ * Returning from Log or Visitors to Settings can keep the previous Settings scroll position.
+ * Leaving Log or Visitors drops the unlock so the next visit asks for the password again.
  * Step names live in each screen heading; the app bar no longer shows a step label.
  */
 function showScreen(name) {
   var restoreSettings = name === "settings" && state.restoreSettingsView;
-  if (state.screen === "log" && name !== "log") {
+  if ((state.screen === "log" && name !== "log") || (state.screen === "visitors" && name !== "visitors")) {
     dropLogUnlock();
   }
   state.restoreSettingsView = false;
@@ -641,7 +642,7 @@ function showScreen(name) {
   // TEMPORARY (issue 18): login screens are commented out, so the app bar stays available.
   var authed = name !== "login" && name !== "2fa";
   setHidden("bar-actions", !authed);
-  setHidden("bar-back", name !== "customs" && name !== "rates" && name !== "booking" && name !== "log");
+  setHidden("bar-back", name !== "customs" && name !== "rates" && name !== "booking" && name !== "log" && name !== "visitors");
   updateNavigation(name);
   if (restoreSettings) {
     window.scrollTo(0, state.settingsScrollY || 0);
@@ -1659,10 +1660,26 @@ function verifyTwoFactor() {
  */
 
 /**
+ * Records one page-load visit without blocking boot, rate, or booking.
+ * The request sets no visitor cookie. Failure is ignored.
+ */
+function recordVisit() {
+  fetch("/api/quip/visit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: "{}",
+  }).catch(function () {
+    // Counting failure leaves the app usable.
+  });
+}
+
+/**
  * Loads app data and opens New shipment.
  * TEMPORARY (issue 18): boot calls this directly while login is commented out.
  */
 function afterVerified() {
+  recordVisit();
   return loadSettings().then(loadAddresses).then(function () {
     if (!state.boxes.length) {
       state.boxes = [defaultBox()];
@@ -2815,6 +2832,164 @@ function renderLogGate() {
 }
 
 /**
+ * Locked supporting text for the Settings Visitors row.
+ * Settings cannot assume a log unlock is still active after leaving Log.
+ */
+function visitorsLockedText() {
+  return "Count is locked. Unlock with the same password as the API log.";
+}
+
+/**
+ * Formats the Diagnostics Visitors supporting text from a gated summary.
+ */
+function visitorsCountText(data) {
+  var todayUnique = data && data.todayUnique != null ? data.todayUnique : 0;
+  var todayVisits = data && data.todayVisits != null ? data.todayVisits : 0;
+  var last7Unique = data && data.last7Unique != null ? data.last7Unique : 0;
+  return "Today " + todayUnique + " unique · " + todayVisits + " visits · last 7 days " + last7Unique + " unique. Approximate.";
+}
+
+/**
+ * Shows the locked Visitors gate or the unlocked counts.
+ */
+function renderVisitorsGate() {
+  var unlocked = !!state.visitorsUnlocked;
+  setHidden("visitors-gate", unlocked);
+  setHidden("visitors-unlocked", !unlocked);
+  setHidden("visitors-screen-support", !unlocked);
+}
+
+/**
+ * Clears the Visitors password field so the typed value is not left on the screen.
+ */
+function clearVisitorsPassword() {
+  setFieldValue("visitors-password", "");
+  setFieldError("visitors-password", "");
+  showError("visitors-gate-err", "");
+}
+
+/**
+ * Loads visitor counts into Settings. Locked or failed reads never block Settings.
+ */
+function loadVisitorsRow() {
+  setText("visitors-support", visitorsLockedText());
+  return api("GET", "/api/quip/log/status").then(function (status) {
+    if (!status || !status.unlocked) {
+      setText("visitors-support", visitorsLockedText());
+      return null;
+    }
+    return api("GET", "/api/quip/visitors").then(function (data) {
+      setText("visitors-support", visitorsCountText(data));
+      setText("visitors-counts", visitorsCountText(data));
+    });
+  }).catch(function (err) {
+    if (err && err.status === 401) {
+      setText("visitors-support", visitorsLockedText());
+      return;
+    }
+    setText("visitors-support", "Count unavailable");
+  });
+}
+
+/**
+ * Loads gated visitor counts onto the Visitors screen.
+ * A 401 returns the screen to the locked gate.
+ */
+function loadVisitorsScreen() {
+  showError("visitors-err", "");
+  return api("GET", "/api/quip/visitors").then(function (data) {
+    setText("visitors-counts", visitorsCountText(data));
+    setText("visitors-support", visitorsCountText(data));
+  }).catch(function (err) {
+    if (err && err.status === 401) {
+      state.visitorsUnlocked = false;
+      state.logUnlocked = false;
+      renderVisitorsGate();
+      return;
+    }
+    setText("visitors-counts", "Count unavailable");
+    showError("visitors-err", "Count unavailable");
+  });
+}
+
+/**
+ * Loads gate status and either the locked Visitors form or the counts.
+ */
+function openVisitorsScreen() {
+  clearVisitorsPassword();
+  return api("GET", "/api/quip/log/status").then(function (status) {
+    var ready = !!(status && status.userReady);
+    setHidden("visitors-setup", ready);
+    var unlock = document.getElementById("visitors-unlock");
+    if (unlock) {
+      unlock.disabled = !ready;
+    }
+    state.visitorsUnlocked = !!(status && status.unlocked && ready);
+    state.logUnlocked = state.visitorsUnlocked;
+    renderVisitorsGate();
+    if (!ready) {
+      setHidden("visitors-setup", false);
+    }
+    if (state.visitorsUnlocked) {
+      return loadVisitorsScreen();
+    }
+    return null;
+  }).catch(function (err) {
+    state.visitorsUnlocked = false;
+    renderVisitorsGate();
+    showError("visitors-gate-err", err.message);
+  });
+}
+
+/**
+ * Submits the user password to the same log unlock endpoint. The password is not stored.
+ */
+function unlockVisitors() {
+  var password = fieldValue("visitors-password");
+  if (!String(password || "").trim()) {
+    setFieldError("visitors-password", "Enter your user password.");
+    return;
+  }
+  setFieldError("visitors-password", "");
+  showError("visitors-gate-err", "");
+  api("POST", "/api/quip/log/unlock", { password: password }).then(function () {
+    clearVisitorsPassword();
+    state.visitorsUnlocked = true;
+    state.logUnlocked = true;
+    renderVisitorsGate();
+    return loadVisitorsScreen();
+  }).catch(function (err) {
+    clearVisitorsPassword();
+    state.visitorsUnlocked = false;
+    state.logUnlocked = false;
+    renderVisitorsGate();
+    if (err.status === 403) {
+      setHidden("visitors-setup", false);
+      setHidden("visitors-gate-copy", true);
+    }
+    setFieldError("visitors-password", err.message || "Wrong password.");
+  });
+}
+
+/**
+ * Toggles password visibility on the locked Visitors field.
+ */
+function toggleVisitorsPasswordVisibility() {
+  var field = document.getElementById("visitors-password");
+  var button = document.getElementById("visitors-password-toggle");
+  if (!field || !button) {
+    return;
+  }
+  var hidden = field.type !== "text";
+  field.type = hidden ? "text" : "password";
+  button.setAttribute("aria-label", hidden ? "Hide password" : "Show password");
+  var icon = button.querySelector("md-icon");
+  if (icon) {
+    icon.textContent = hidden ? "visibility_off" : "visibility";
+  }
+}
+
+/**
  * Clears the password field so the typed value is not left on the screen.
  */
 function clearLogPassword() {
@@ -2824,14 +2999,18 @@ function clearLogPassword() {
 }
 
 /**
- * Ends the log session on the server and returns the screen to the locked gate.
- * Leaving Log also calls this so unlock does not survive another screen.
+ * Ends the log session on the server and returns Log and Visitors to the locked gate.
+ * Leaving Log or Visitors also calls this so unlock does not survive another screen.
  */
 function dropLogUnlock() {
   state.logUnlocked = false;
+  state.visitorsUnlocked = false;
   state.logEntries = [];
   clearLogPassword();
+  clearVisitorsPassword();
   renderLogGate();
+  renderVisitorsGate();
+  setText("visitors-support", visitorsLockedText());
   api("POST", "/api/quip/log/lock", {}).catch(function () {
     // A failed lock still hides the log locally; the cookie expires on its own.
   });
@@ -3140,6 +3319,7 @@ function onOsColorSchemeChange() {
 /**
  * Fills Settings fields from public masked settings.
  * Appearance is restored from localStorage and is not part of the saved payload.
+ * Visitor counts load with Settings and never block the form.
  */
 function fillSettingsForm() {
   var settings = state.settings || {};
@@ -3149,6 +3329,7 @@ function fillSettingsForm() {
   setFieldValue("replace-key-entry", "");
   renderAddressList();
   syncAppearanceControl();
+  loadVisitorsRow();
 }
 
 /**
@@ -3563,11 +3744,15 @@ function bindUi() {
   document.getElementById("logout").addEventListener("click", logOut);
   */
   /**
-   * Opens Settings from the app bar. Returning from Log keeps unsaved Settings edits.
+   * Opens Settings from the app bar. Returning from Log or Visitors keeps unsaved Settings edits.
    */
   function openSettings() {
     if (state.screen === "log") {
       returnFromLogToSettings();
+      return;
+    }
+    if (state.screen === "visitors") {
+      returnFromVisitorsToSettings();
       return;
     }
     fillSettingsForm();
@@ -3582,6 +3767,16 @@ function bindUi() {
     showScreen("log");
     hideSnackbar();
     openLogScreen();
+  }
+  /**
+   * Opens Visitors from the Settings Diagnostics row.
+   * Remembers Settings scroll so Back can restore it. Counts stay locked until unlock.
+   */
+  function openVisitors() {
+    state.settingsScrollY = window.scrollY || 0;
+    showScreen("visitors");
+    hideSnackbar();
+    openVisitorsScreen();
   }
   /**
    * Returns to New shipment from the app-bar New shipment action.
@@ -3602,6 +3797,7 @@ function bindUi() {
   }
   document.getElementById("open-settings").addEventListener("click", openSettings);
   document.getElementById("open-api-log").addEventListener("click", openLog);
+  document.getElementById("open-visitors").addEventListener("click", openVisitors);
   document.getElementById("open-rate").addEventListener("click", openRate);
   document.getElementById("brand-home").addEventListener("click", openRateFromBrand);
   document.getElementById("download-log").addEventListener("click", downloadApiLog);
@@ -3625,6 +3821,26 @@ function bindUi() {
    * Shows or hides the typed log password.
    */
   document.getElementById("log-password-toggle").addEventListener("click", toggleLogPasswordVisibility);
+  /**
+   * Unlocks Visitors with the same PocketBase user password as the API log.
+   */
+  document.getElementById("visitors-unlock").addEventListener("click", unlockVisitors);
+  /**
+   * Leaves the locked Visitors screen and returns to Settings without unlocking.
+   */
+  document.getElementById("visitors-unlock-cancel").addEventListener("click", function () {
+    returnFromVisitorsToSettings();
+  });
+  /**
+   * Ends the log session immediately and shows the locked Visitors gate again.
+   */
+  document.getElementById("lock-visitors").addEventListener("click", function () {
+    dropLogUnlock();
+  });
+  /**
+   * Shows or hides the typed Visitors password.
+   */
+  document.getElementById("visitors-password-toggle").addEventListener("click", toggleVisitorsPasswordVisibility);
   $all("md-filter-chip[data-log-kind]").forEach(function (chip) {
     /**
      * Filters the diagnostic log by rate, book, poll, places, or error.
@@ -3844,12 +4060,24 @@ function returnFromLogToSettings() {
 }
 
 /**
+ * Returns from Visitors to Settings without reloading the Settings form.
+ * Unsaved edits stay in the fields. Scroll is restored by showScreen.
+ * showScreen drops the unlock when leaving Visitors.
+ */
+function returnFromVisitorsToSettings() {
+  state.restoreSettingsView = true;
+  showScreen("settings");
+}
+
+/**
  * Returns from nested screens using the top-bar Back action.
- * Log is a secondary screen reached from Settings, so Back returns there.
+ * Log and Visitors are secondary screens reached from Settings, so Back returns there.
  */
 function goBack() {
   if (state.screen === "log") {
     returnFromLogToSettings();
+  } else if (state.screen === "visitors") {
+    returnFromVisitorsToSettings();
   } else if (state.screen === "customs") {
     showScreen("rate");
   } else if (state.screen === "rates") {
