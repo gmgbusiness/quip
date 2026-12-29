@@ -134,11 +134,21 @@ main {
   padding: var(--space-5) 0 var(--space-6);
 }
 
-/* Heading plus any support lines. Screen gap owns the 24px to the first group. */
+/* Programmatic focus after a screen change must not draw a ring around the whole section. */
+.screen:focus {
+  outline: none;
+}
+
+/* Remaining support lines after the title header is gone. Screen gap owns the 24px to the next block. */
 .screen-head {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+/* Locked Log and Visitors hide every remaining support line. Collapse that empty head so no gap remains. */
+.screen-head:not(:has(:not([hidden]))) {
+  display: none;
 }
 
 .screen-head h1,
