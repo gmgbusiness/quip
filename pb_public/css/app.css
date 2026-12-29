@@ -5,8 +5,9 @@
             https://m3.material.io/foundations/layout/breakpoints/medium
             https://m3.material.io/components/text-fields/guidelines
    Compact windows use 16dp margins; medium and wider use 24dp.
-   Top app bar is not shipped in Material Web 2.0 (roadmap: still unbuilt).
-   This header uses --md-sys-color-* and md-icon-button instead of a custom bar API. */
+   Compact windows under 600px use labelled bottom navigation.
+   Medium and expanded windows use the top app bar only. No navigation rail.
+   Top app bar is not shipped in Material Web 2.0. This header uses --md-sys-color-*. */
 
 .sr {
   position: absolute;
@@ -21,22 +22,26 @@
   display: none !important;
 }
 
-.banner.fixture {
-  background: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
-  text-align: center;
-  font-size: var(--type-support);
-  padding: 6px var(--layout-margin);
+.shell-top {
+  position: sticky;
+  top: 0;
+  z-index: 4;
 }
 
 .bar {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  height: var(--bar-height);
   min-height: var(--bar-height);
   padding: 0 var(--layout-margin);
-  background: var(--md-sys-color-surface-container);
+  background: var(--md-sys-color-surface);
   color: var(--md-sys-color-on-surface);
+}
+
+.bar.scrolled {
+  background: var(--md-sys-color-surface-container);
 }
 
 .brand {
@@ -45,40 +50,123 @@
   font-weight: 600;
   line-height: 1;
   color: var(--md-sys-color-on-surface);
+  flex-shrink: 0;
 }
 
-.env-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0 8px;
-  border-radius: var(--md-sys-shape-corner-full);
-  font-size: var(--type-support);
+.env-status {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-label);
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   line-height: 1;
-}
-
-.env-chip.test {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-}
-
-.env-chip.production {
-  background: var(--md-sys-color-error-container);
-  color: var(--md-sys-color-on-error-container);
+  flex-shrink: 0;
 }
 
 .step {
   margin-left: auto;
   color: var(--md-sys-color-on-surface-variant);
   font-size: var(--type-label);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bar-actions {
-  display: flex;
+  display: none;
   gap: var(--space-1);
+  margin-left: var(--space-2);
+  flex-shrink: 0;
+}
+
+.bar-text {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: transparent;
+  color: var(--primary-ink);
+  font: inherit;
+  font-size: var(--type-label);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.bar-text[aria-current="page"] {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.bar-text:focus-visible,
+.nav-item:focus-visible,
+.segmented button:focus-visible,
+.rate:focus-visible,
+.combo-option:focus-visible {
+  outline: 2px solid var(--primary-ink);
+  outline-offset: 2px;
+}
+
+.fixture-strip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: 10px var(--layout-margin);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--type-body);
+}
+
+.fixture-strip md-icon {
+  color: var(--md-sys-color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.nav-bar {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  height: var(--nav-height);
+  padding: 8px 8px 12px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.nav-item {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: var(--touch);
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font: inherit;
+  font-size: var(--type-support);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.nav-item md-icon {
+  width: 64px;
+  height: 32px;
+  border-radius: var(--md-sys-shape-corner-full);
+  color: inherit;
+}
+
+.nav-item[aria-current="page"] {
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.nav-item[aria-current="page"] md-icon {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
 }
 
 main {
@@ -103,22 +191,72 @@ main {
   margin-bottom: var(--space-3);
 }
 
-.log-list {
+.log-list,
+.addr-list,
+.key-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+}
+
+.list-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.list-row-title {
+  margin: 0;
+  font-weight: 500;
+}
+
+.list-row-support {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--type-support);
+}
+
+.key-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.key-actions .clear-key {
+  --md-text-button-label-text-color: var(--md-sys-color-error);
+  --md-text-button-hover-label-text-color: var(--md-sys-color-error);
+  --md-text-button-focus-label-text-color: var(--md-sys-color-error);
+  --md-text-button-pressed-label-text-color: var(--md-sys-color-error);
 }
 
 .log-entry {
   display: block;
-  padding: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .log-entry-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.log-entry-text {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .log-kind {
@@ -143,7 +281,7 @@ main {
   padding: var(--space-3);
   overflow: auto;
   max-height: 280px;
-  background: var(--md-sys-color-surface);
+  background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
   border-radius: var(--md-sys-shape-corner-small);
   font-size: var(--type-support);
@@ -178,13 +316,16 @@ md-outlined-select {
 /* Keep the Material outline at 56px. A blank supporting-text line collapses,
    and a min-height on the host then stretches the outline into that reserve.
    Pad the supporting-text line outside the outline so paired fields still
-   share a baseline. */
+   share a baseline. Two lines are reserved so compact errors stay readable. */
 .row > md-outlined-text-field.support-reserve,
 .row > md-outlined-select.support-reserve,
 .row > md-outlined-text-field:not([supporting-text]),
 .row > md-outlined-select:not([supporting-text]),
 .dims md-outlined-text-field.support-reserve,
-.dims md-outlined-text-field:not([supporting-text]) {
+.dims md-outlined-text-field:not([supporting-text]),
+.combo md-outlined-text-field.support-reserve,
+.qty-field md-outlined-text-field.support-reserve,
+.qty-field md-outlined-text-field:not([supporting-text]) {
   padding-bottom: var(--field-supporting-reserve);
 }
 
@@ -214,11 +355,99 @@ md-outlined-select {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.qty-field {
+  max-width: 160px;
+}
+
 md-chip-set {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: var(--space-2) 0 var(--space-3);
+}
+
+.segmented {
+  display: flex;
+  width: 100%;
+  margin: var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-full);
+  overflow: hidden;
+}
+
+.segmented button {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-right: 1px solid var(--md-sys-color-outline);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: var(--type-label);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segmented button:last-child {
+  border-right: 0;
+}
+
+.segmented button[aria-checked="true"] {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.segmented .check {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.combo {
+  position: relative;
+}
+
+.combo-list {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  top: calc(56px + var(--field-supporting-reserve));
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--md-sys-shape-corner-small);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--md-sys-color-shadow) 24%, transparent);
+}
+
+.combo-option {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.combo-option[aria-selected="true"],
+.combo-option.active {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
 }
 
 .block {
@@ -257,15 +486,21 @@ md-chip-set {
   margin-bottom: 0;
 }
 
+md-filled-card {
+  --md-filled-card-container-color: var(--md-sys-color-surface-container-low);
+}
+
 .rate,
 .pay,
 .confirm,
-.addr-row,
 .inline-form,
 .product {
   display: block;
   padding: var(--space-4);
   margin-bottom: var(--space-2);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--md-sys-shape-corner-medium);
 }
 
 .rate {
@@ -274,6 +509,7 @@ md-chip-set {
   grid-template-rows: auto auto;
   column-gap: var(--space-3);
   cursor: pointer;
+  outline: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .rate md-radio {
@@ -282,7 +518,9 @@ md-chip-set {
 }
 
 .rate.on {
-  outline: 2px solid var(--md-sys-color-primary);
+  outline: 2px solid var(--primary-ink);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
 }
 
 .rate-name {
@@ -300,6 +538,10 @@ md-chip-set {
   font-size: var(--type-support);
 }
 
+.rate.on .rate-eta {
+  color: var(--md-sys-color-on-secondary-container);
+}
+
 .pay {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -311,14 +553,16 @@ md-chip-set {
 }
 
 .confirm md-icon {
-  color: var(--md-sys-color-primary);
+  color: var(--primary-ink);
   --md-icon-size: 32px;
 }
 
-.addr-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
+.progress-block {
+  margin: 0 0 var(--space-3);
+}
+
+.progress-block md-linear-progress {
+  width: 100%;
 }
 
 .label-head,
@@ -399,38 +643,92 @@ md-icon-button {
   min-height: var(--touch);
 }
 
-@media (max-width: 560px) {
+.snackbar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 6;
+  transform: translateX(-50%);
+  min-width: min(344px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
+  padding: 14px 16px;
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  font-size: var(--type-body);
+}
+
+md-dialog md-outlined-text-field {
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 599px) {
   .dims,
   .dims.three {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Keep the wordmark, environment chip, and icon buttons on one row. */
-  .bar {
-    flex-wrap: nowrap;
-    gap: var(--space-2);
-    padding: 0 var(--layout-margin);
+  .segmented button {
+    font-size: 12px;
+    padding: 0 4px;
+    gap: 2px;
   }
 
-  .brand,
-  .env-chip,
-  .bar-actions,
-  #bar-back {
-    flex-shrink: 0;
+  .segmented .check {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+
+  .nav-bar {
+    display: flex;
+  }
+
+  body {
+    padding-bottom: var(--nav-height);
+  }
+
+  .snackbar {
+    bottom: calc(var(--nav-height) + 12px);
+  }
+
+  .stack-compact {
+    flex-direction: column;
+  }
+
+  .stack-compact > .grow {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .from-row {
+    flex-direction: column;
+  }
+
+  .from-row > md-outlined-select,
+  .from-row > md-outlined-button,
+  .from-row > .grow {
+    width: 100%;
+    margin-top: 0;
+    flex: 0 0 auto;
+  }
+
+  .key-row {
+    grid-template-columns: 1fr;
+  }
+
+  .bar:has(#bar-back:not([hidden])) .step {
+    display: none;
+  }
+}
+
+@media (min-width: 600px) {
+  .bar-actions {
+    display: flex;
   }
 
   .step {
     margin-left: auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* Settings and the log add a Back button; drop the step label so it cannot
-     collapse to a clipped fragment beside Production. */
-  .bar:has(#bar-back:not([hidden])) .step {
-    display: none;
   }
 }
 

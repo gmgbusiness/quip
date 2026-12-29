@@ -41,6 +41,15 @@ var state = {
   logOpenId: "",
   destParse: { applied: false, handEdited: {}, applying: false },
   fromParse: { applied: false, handEdited: {}, applying: false },
+  rateSubmitted: false,
+  customsSubmitted: false,
+  bookingSubmitted: false,
+  settingsSubmitted: false,
+  snackbarTimer: 0,
+  replaceKind: "",
+  clearKind: "",
+  countryActive: -1,
+  ratesBusy: false,
 };
 
 /**
@@ -137,11 +146,15 @@ function fieldValue(id) {
 
 /**
  * Writes a Material text field or select value.
+ * Destination country writes the ISO code and refreshes the combobox label.
  */
 function setFieldValue(id, value) {
   var el = typeof id === "string" ? document.getElementById(id) : id;
   if (el) {
     el.value = value == null ? "" : String(value);
+  }
+  if (id === "to-country") {
+    syncCountryInput();
   }
 }
 
@@ -166,15 +179,38 @@ function setText(id, text) {
 }
 
 /**
- * Puts a Material text field into the error state with supporting error text.
+ * Puts a Material text field into the error state with supporting error text
+ * and a trailing error icon. Clearing the message restores the previous icon.
  */
 function setFieldError(id, message) {
-  var el = document.getElementById(id);
+  var el = typeof id === "string" ? document.getElementById(id) : id;
   if (!el) {
     return;
   }
   el.error = !!message;
   el.errorText = message || "";
+  var existing = el.querySelector("[data-error-icon]");
+  if (message) {
+    if (!existing) {
+      var icon = document.createElement("md-icon");
+      icon.slot = "trailing-icon";
+      icon.setAttribute("data-error-icon", "true");
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = "error";
+      el.appendChild(icon);
+    }
+    return;
+  }
+  if (existing) {
+    existing.remove();
+  }
+  if (el.id === "to-country-input" && !el.querySelector("md-icon[slot='trailing-icon']")) {
+    var search = document.createElement("md-icon");
+    search.slot = "trailing-icon";
+    search.setAttribute("aria-hidden", "true");
+    search.textContent = "search";
+    el.appendChild(search);
+  }
 }
 
 /**
@@ -187,7 +223,7 @@ function clearFieldErrors(ids) {
 }
 
 /**
- * Shows a screen-level error paragraph.
+ * Shows a screen-level error paragraph and announces it through the live region.
  */
 function showError(id, message) {
   var el = document.getElementById(id);
@@ -196,6 +232,53 @@ function showError(id, message) {
   }
   el.hidden = !message;
   el.textContent = message || "";
+}
+
+/**
+ * Shows one brief snackbar for Saved or Copied. A later message replaces the first.
+ */
+function showSnackbar(message) {
+  var el = document.getElementById("snackbar");
+  if (!el) {
+    return;
+  }
+  el.hidden = !message;
+  el.textContent = message || "";
+  clearTimeout(state.snackbarTimer);
+  if (message) {
+    state.snackbarTimer = setTimeout(function () {
+      el.hidden = true;
+      el.textContent = "";
+    }, 4000);
+  }
+}
+
+/**
+ * Hides the snackbar. Used by Escape and by the timeout.
+ */
+function hideSnackbar() {
+  showSnackbar("");
+}
+
+/**
+ * Moves focus to the first invalid field in a list of ids or elements.
+ */
+function focusFirstInvalid(ids) {
+  for (var i = 0; i < ids.length; i++) {
+    var el = typeof ids[i] === "string" ? document.getElementById(ids[i]) : ids[i];
+    if (el && el.error) {
+      el.focus();
+      return el;
+    }
+  }
+  return null;
+}
+
+/**
+ * Shows or hides one labelled linear progress block.
+ */
+function setProgress(id, visible) {
+  setHidden(id, !visible);
 }
 
 /**
@@ -270,7 +353,35 @@ function whenMaterialReady() {
 }
 
 /**
- * Switches the visible screen and updates the top bar.
+ * Returns the navigation destination for a screen. Flow screens keep Get a rate.
+ */
+function navDestination(name) {
+  if (name === "log") {
+    return "log";
+  }
+  if (name === "settings") {
+    return "settings";
+  }
+  return "rate";
+}
+
+/**
+ * Marks compact bottom navigation and expanded app-bar actions as selected.
+ */
+function updateNavigation(name) {
+  var dest = navDestination(name);
+  $all("[data-nav]").forEach(function (item) {
+    var selected = item.getAttribute("data-nav") === dest;
+    if (selected) {
+      item.setAttribute("aria-current", "page");
+    } else {
+      item.removeAttribute("aria-current");
+    }
+  });
+}
+
+/**
+ * Switches the visible screen and updates the top bar and navigation.
  */
 function showScreen(name) {
   state.screen = name;
@@ -280,7 +391,8 @@ function showScreen(name) {
   // TEMPORARY (issue 18): login screens are commented out, so the app bar stays available.
   var authed = name !== "login" && name !== "2fa";
   setHidden("bar-actions", !authed);
-  setHidden("bar-back", name !== "settings" && name !== "log" && name !== "customs" && name !== "rates" && name !== "booking");
+  setHidden("nav-bar", !authed);
+  setHidden("bar-back", name !== "customs" && name !== "rates" && name !== "booking");
   var steps = {
     rate: "Step 1 of 2",
     customs: "Step 1 of 2",
@@ -291,16 +403,19 @@ function showScreen(name) {
     log: "API log",
   };
   setText("step", steps[name] || "");
+  updateNavigation(name);
+  window.scrollTo(0, 0);
+  updateAppBarScroll();
 }
 
 /**
- * Shows the app-bar environment chip and the fixture disclosure from public settings.
+ * Shows the app-bar environment status and the fixture disclosure from public settings.
  * Test versus production stays visible beside the wordmark on every app screen.
- * Fixture mode, including a stored faketoken, shows the not-live-rates banner.
+ * Fixture mode, including a stored faketoken, shows the not-live-rates strip.
  */
 function applyBanners() {
   var settings = state.settings || {};
-  applyEnvironmentChip(settings.environment);
+  applyEnvironmentStatus(settings.environment);
   setHidden("banner-fixture", !settings.fixtures);
   var freightcomUsable = !!(settings.freightcomReady || settings.fixtures);
   setHidden("fc-missing", freightcomUsable);
@@ -317,19 +432,29 @@ function applyBanners() {
 }
 
 /**
- * Writes Test or Production into the app-bar chip. Hidden until settings load.
+ * Writes sentence-case Test or Production into the app-bar status label.
+ * Hidden until settings load. Production is not error-coloured.
  */
-function applyEnvironmentChip(environment) {
-  var chip = document.getElementById("env-indicator");
-  if (!chip) {
+function applyEnvironmentStatus(environment) {
+  var label = document.getElementById("env-indicator");
+  if (!label) {
     return;
   }
   var production = environment === "production";
-  chip.hidden = false;
-  chip.textContent = production ? "Production" : "Test";
-  chip.setAttribute("aria-label", production ? "Production environment" : "Test environment");
-  chip.classList.toggle("production", production);
-  chip.classList.toggle("test", !production);
+  label.hidden = false;
+  label.textContent = production ? "Production" : "Test";
+  label.setAttribute("aria-label", production ? "Production environment" : "Test environment");
+}
+
+/**
+ * Shifts the app bar from surface to surface-container when content scrolls under it.
+ */
+function updateAppBarScroll() {
+  var bar = document.getElementById("app-bar");
+  if (!bar) {
+    return;
+  }
+  bar.classList.toggle("scrolled", window.scrollY > 0);
 }
 
 /**
@@ -339,7 +464,7 @@ function applyEnvironmentChip(environment) {
  * otherwise let a stretched host grow the outline.
  */
 function reserveRowSupportingText(root) {
-  $all(".row, .dims", root || document).forEach(function (group) {
+  $all(".row, .dims, .qty-field", root || document).forEach(function (group) {
     $all("md-outlined-text-field, md-outlined-select", group).forEach(function (field) {
       var text = String(field.supportingText || field.getAttribute("supporting-text") || "").trim();
       if (!text && field.hasAttribute("supporting-text")) {
@@ -352,38 +477,194 @@ function reserveRowSupportingText(root) {
 }
 
 /**
- * Fills the destination country select from the ISO list.
+ * Returns the country helper API, or an empty stub when the script is missing.
+ */
+function countryApi() {
+  return window.QuipFormValidate || {
+    filterCountries: function (pairs) { return pairs || []; },
+    countryByCode: function () { return null; },
+    countryByQuery: function () { return null; },
+    postalError: function () { return ""; },
+    isBlank: function (value) { return !String(value || "").trim(); },
+  };
+}
+
+/**
+ * Writes the selected country name into the combobox without changing the ISO code.
+ */
+function syncCountryInput() {
+  var input = document.getElementById("to-country-input");
+  var pair = countryApi().countryByCode(typeof QUIP_COUNTRIES === "undefined" ? [] : QUIP_COUNTRIES, fieldValue("to-country") || "CA");
+  if (input) {
+    input.value = pair ? pair[1] : fieldValue("to-country") || "Canada";
+  }
+}
+
+/**
+ * Sets the destination country code and closes the combobox list.
+ */
+function setCountryCode(code) {
+  var hidden = document.getElementById("to-country");
+  if (hidden) {
+    hidden.value = code || "CA";
+  }
+  syncCountryInput();
+  closeCountryList();
+  markParseHandEdited(state.destParse, "country");
+}
+
+/**
+ * Renders filtered country options into the combobox listbox.
+ */
+function renderCountryList(query) {
+  var list = document.getElementById("country-list");
+  var input = document.getElementById("to-country-input");
+  if (!list) {
+    return;
+  }
+  var matches = countryApi().filterCountries(typeof QUIP_COUNTRIES === "undefined" ? [] : QUIP_COUNTRIES, query);
+  list.innerHTML = "";
+  matches.forEach(function (pair, index) {
+    var item = document.createElement("li");
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "combo-option";
+    button.setAttribute("role", "option");
+    button.setAttribute("data-code", pair[0]);
+    button.setAttribute("aria-selected", pair[0] === fieldValue("to-country") ? "true" : "false");
+    button.id = "country-opt-" + pair[0];
+    button.textContent = pair[1] + " (" + pair[0] + ")";
+    if (index === state.countryActive) {
+      button.classList.add("active");
+    }
+    /**
+     * Selects this country from the filtered list.
+     */
+    button.addEventListener("click", function () {
+      setCountryCode(pair[0]);
+    });
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+  list.hidden = false;
+  if (input) {
+    input.setAttribute("aria-expanded", "true");
+    if (matches[state.countryActive]) {
+      input.setAttribute("aria-activedescendant", "country-opt-" + matches[state.countryActive][0]);
+    }
+  }
+}
+
+/**
+ * Closes the country listbox.
+ */
+function closeCountryList() {
+  var list = document.getElementById("country-list");
+  var input = document.getElementById("to-country-input");
+  if (list) {
+    list.hidden = true;
+  }
+  if (input) {
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+  state.countryActive = -1;
+}
+
+/**
+ * Commits the typed country query when it matches a name or code.
+ */
+function commitCountryQuery() {
+  var typed = fieldValue("to-country-input");
+  var pair = countryApi().countryByQuery(typeof QUIP_COUNTRIES === "undefined" ? [] : QUIP_COUNTRIES, typed);
+  if (pair) {
+    setCountryCode(pair[0]);
+    setFieldError("to-country-input", "");
+    return true;
+  }
+  var current = countryApi().countryByCode(typeof QUIP_COUNTRIES === "undefined" ? [] : QUIP_COUNTRIES, fieldValue("to-country"));
+  if (current && typed === current[1]) {
+    closeCountryList();
+    return true;
+  }
+  setFieldError("to-country-input", "Choose a country from the list.");
+  syncCountryInput();
+  closeCountryList();
+  return false;
+}
+
+/**
+ * Wires the searchable country combobox. Canada remains the default.
  */
 function fillCountrySelect() {
-  var select = document.getElementById("to-country");
-  if (!select || typeof QUIP_COUNTRIES === "undefined") {
+  var input = document.getElementById("to-country-input");
+  if (!input) {
     return Promise.resolve();
   }
-  var current = fieldValue("to-country") || "CA";
-  select.innerHTML = "";
-  QUIP_COUNTRIES.forEach(function (pair) {
-    var option = document.createElement("md-select-option");
-    option.value = pair[0];
-    if (pair[0] === current) {
-      option.selected = true;
-    }
-    var headline = document.createElement("div");
-    headline.slot = "headline";
-    headline.textContent = pair[1];
-    option.appendChild(headline);
-    select.appendChild(option);
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", "country-list");
+  input.setAttribute("aria-expanded", "false");
+  syncCountryInput();
+  if (input._quipCountryBound) {
+    return Promise.resolve();
+  }
+  input._quipCountryBound = true;
+  /**
+   * Filters countries as the shipper types a name or code.
+   */
+  input.addEventListener("input", function () {
+    state.countryActive = 0;
+    renderCountryList(fieldValue("to-country-input"));
   });
-  return Promise.all($all("md-select-option", select).map(function (option) {
-    return option.updateComplete || Promise.resolve();
-  })).then(function () {
-    return select.updateComplete || Promise.resolve();
-  }).then(function () {
-    if (typeof select.select === "function") {
-      select.select(current);
-    } else {
-      select.value = current;
+  /**
+   * Opens the full country list when the combobox is focused.
+   */
+  input.addEventListener("focus", function () {
+    state.countryActive = 0;
+    renderCountryList("");
+  });
+  /**
+   * Commits or restores the country when the combobox loses focus.
+   */
+  input.addEventListener("focusout", function () {
+    window.setTimeout(function () {
+      if (document.activeElement && document.getElementById("country-list") && document.getElementById("country-list").contains(document.activeElement)) {
+        return;
+      }
+      commitCountryQuery();
+    }, 120);
+  });
+  /**
+   * Moves, selects, or closes the country list from the keyboard.
+   */
+  input.addEventListener("keydown", function (event) {
+    var matches = countryApi().filterCountries(typeof QUIP_COUNTRIES === "undefined" ? [] : QUIP_COUNTRIES, fieldValue("to-country-input"));
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      state.countryActive = Math.min(matches.length - 1, state.countryActive + 1);
+      if (state.countryActive < 0) {
+        state.countryActive = 0;
+      }
+      renderCountryList(fieldValue("to-country-input"));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      state.countryActive = Math.max(0, state.countryActive - 1);
+      renderCountryList(fieldValue("to-country-input"));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (matches[state.countryActive]) {
+        setCountryCode(matches[state.countryActive][0]);
+      } else {
+        commitCountryQuery();
+      }
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      syncCountryInput();
+      closeCountryList();
     }
   });
+  return Promise.resolve();
 }
 
 /**
@@ -496,10 +777,14 @@ function renderBoxes() {
       '<md-outlined-text-field data-box="' + index + '" data-field="weightKg" label="Weight kg" value="' + escapeAttr(box.weightKg) + '"></md-outlined-text-field>' +
       '<md-outlined-text-field data-box="' + index + '" data-field="lengthCm" label="Length cm" value="' + escapeAttr(box.lengthCm) + '"></md-outlined-text-field>' +
       '<md-outlined-text-field data-box="' + index + '" data-field="widthCm" label="Width cm" value="' + escapeAttr(box.widthCm) + '"></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="heightCm" label="Height cm" value="' + escapeAttr(box.heightCm) + '"></md-outlined-text-field>' +
-      '<md-outlined-text-field data-box="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(box.quantity) + '"></md-outlined-text-field>';
+      '<md-outlined-text-field data-box="' + index + '" data-field="heightCm" label="Height cm" value="' + escapeAttr(box.heightCm) + '"></md-outlined-text-field>';
+    var qty = document.createElement("div");
+    qty.className = "qty-field";
+    qty.innerHTML = '<md-outlined-text-field data-box="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(box.quantity) + '"></md-outlined-text-field>';
     root.appendChild(wrap);
+    root.appendChild(qty);
   });
+  reserveRowSupportingText(root);
   $all("[data-box]").forEach(function (field) {
     /**
      * Copies a box measurement change into state.
@@ -523,15 +808,15 @@ function renderProducts() {
     card.innerHTML =
       "<p class=\"group-label\">Product " + (index + 1) + "</p>" +
       '<div class="row">' +
-      '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="description" label="Description" value="' + escapeAttr(product.description) + '"></md-outlined-text-field>' +
-      '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="hsCode" label="HS code" value="' + escapeAttr(product.hsCode) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="description" label="Description" required no-asterisk value="' + escapeAttr(product.description) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field class="grow" data-product="' + index + '" data-field="hsCode" label="HS code" required no-asterisk value="' + escapeAttr(product.hsCode) + '"></md-outlined-text-field>' +
       "</div>" +
       '<div class="dims three">' +
       '<md-outlined-text-field data-product="' + index + '" data-field="quantity" label="Quantity" value="' + escapeAttr(product.quantity) + '"></md-outlined-text-field>' +
-      '<md-outlined-text-field data-product="' + index + '" data-field="unitValue" label="Unit value" value="' + escapeAttr(product.unitValue) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-product="' + index + '" data-field="unitValue" label="Unit value" required no-asterisk value="' + escapeAttr(product.unitValue) + '"></md-outlined-text-field>' +
       '<md-outlined-text-field data-product="' + index + '" data-field="origin" label="Origin" value="' + escapeAttr(product.origin) + '"></md-outlined-text-field>' +
       "</div>" +
-      '<md-outlined-text-field data-product="' + index + '" data-field="sku" label="SKU" value="' + escapeAttr(product.sku) + '"></md-outlined-text-field>' +
+      '<md-outlined-text-field data-product="' + index + '" data-field="sku" label="SKU (optional)" value="' + escapeAttr(product.sku) + '"></md-outlined-text-field>' +
       '<label class="check-row"><md-checkbox data-product="' + index + '" data-field="fdaRegulated" touch-target="wrapper" aria-label="FDA-regulated"' + (product.fdaRegulated ? " checked" : "") + "></md-checkbox><span>FDA-regulated</span></label>" +
       '<label class="check-row"><md-checkbox data-product="' + index + '" data-field="cusmaAttached" touch-target="wrapper" aria-label="CUSMA certificate attached"' + (product.cusmaAttached ? " checked" : "") + "></md-checkbox><span>CUSMA certificate attached</span></label>";
     root.appendChild(card);
@@ -547,6 +832,7 @@ function renderProducts() {
       state.products[i][key] = field.tagName === "MD-CHECKBOX" ? field.checked : field.value;
     });
   });
+  reserveRowSupportingText(root);
 }
 
 /**
@@ -836,33 +1122,34 @@ function renderAddressForm(containerId, address) {
   root.hidden = false;
   state.fromParse = { applied: false, handEdited: {}, applying: false };
   root.innerHTML =
-    '<md-outlined-text-field data-addr-paste type="textarea" rows="4" label="Paste address" supporting-text="Paste or type a full address. Parsed when you paste or leave this field."></md-outlined-text-field>' +
-    '<md-outlined-text-field data-addr="label" label="Label" value="' + escapeAttr(current.label) + '"></md-outlined-text-field>' +
-    '<md-outlined-text-field data-addr="name" label="Contact name" value="' + escapeAttr(current.name) + '" autocomplete="name"></md-outlined-text-field>' +
-    '<md-outlined-text-field data-addr="company" label="Company" value="' + escapeAttr(current.company) + '" autocomplete="organization"></md-outlined-text-field>' +
-    '<md-outlined-text-field data-addr="street" label="Street" value="' + escapeAttr(current.street) + '" autocomplete="street-address" supporting-text="Autocomplete by Google Places"></md-outlined-text-field>' +
+    '<p class="support">Required unless marked optional.</p>' +
+    '<md-outlined-text-field data-addr-paste type="textarea" rows="4" label="Paste address (optional)" supporting-text="Paste or type a full address. Parsed when you paste or leave this field."></md-outlined-text-field>' +
+    '<md-outlined-text-field data-addr="label" label="Label" required no-asterisk value="' + escapeAttr(current.label) + '"></md-outlined-text-field>' +
+    '<md-outlined-text-field data-addr="name" label="Contact name" required no-asterisk value="' + escapeAttr(current.name) + '" autocomplete="name"></md-outlined-text-field>' +
+    '<md-outlined-text-field data-addr="company" label="Company (optional)" value="' + escapeAttr(current.company) + '" autocomplete="organization"></md-outlined-text-field>' +
+    '<md-outlined-text-field data-addr="street" label="Street" required no-asterisk value="' + escapeAttr(current.street) + '" autocomplete="street-address" supporting-text="Autocomplete by Google Places"></md-outlined-text-field>' +
     '<ul class="places-list" data-from-places hidden></ul>' +
-    '<p class="err" data-from-places-err hidden></p>' +
-    '<div class="row">' +
-    '<md-outlined-text-field class="grow" data-addr="unit" label="Unit" value="' + escapeAttr(current.unit) + '" autocomplete="address-line2"></md-outlined-text-field>' +
-    '<md-outlined-text-field class="grow" data-addr="city" label="City" value="' + escapeAttr(current.city) + '" autocomplete="address-level2"></md-outlined-text-field>' +
+    '<p class="err" data-from-places-err hidden role="alert"></p>' +
+    '<div class="row stack-compact">' +
+    '<md-outlined-text-field class="grow" data-addr="postalCode" label="Postal code" required no-asterisk value="' + escapeAttr(current.postalCode) + '" autocomplete="postal-code"></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="unit" label="Unit (optional)" value="' + escapeAttr(current.unit) + '" autocomplete="address-line2"></md-outlined-text-field>' +
     "</div>" +
     '<div class="row">' +
-    '<md-outlined-text-field class="grow" data-addr="province" label="Province / state" value="' + escapeAttr(current.province) + '" autocomplete="address-level1"></md-outlined-text-field>' +
-    '<md-outlined-text-field class="grow" data-addr="postalCode" label="Postal code" value="' + escapeAttr(current.postalCode) + '" autocomplete="postal-code"></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="city" label="City" required no-asterisk value="' + escapeAttr(current.city) + '" autocomplete="address-level2"></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="province" label="Province / state" required no-asterisk value="' + escapeAttr(current.province) + '" autocomplete="address-level1"></md-outlined-text-field>' +
     "</div>" +
-    '<md-outlined-text-field data-addr="country" label="Country" value="' + escapeAttr(current.country || "CA") + '" autocomplete="country" supporting-text="Country on ship-from is needed for international customs."></md-outlined-text-field>' +
+    '<md-outlined-text-field data-addr="country" label="Country" required no-asterisk value="' + escapeAttr(current.country || "CA") + '" autocomplete="country" supporting-text="Use a two-letter country code such as CA."></md-outlined-text-field>' +
     '<md-outlined-select data-addr="locationType" label="Location type">' +
     '<md-select-option value="commercial"' + (current.locationType === "commercial" || !current.locationType ? " selected" : "") + '><div slot="headline">Commercial</div></md-select-option>' +
     '<md-select-option value="residential"' + (current.locationType === "residential" ? " selected" : "") + '><div slot="headline">Residential</div></md-select-option>' +
     '<md-select-option value="limited"' + (current.locationType === "limited" ? " selected" : "") + '><div slot="headline">Limited access</div></md-select-option>' +
     "</md-outlined-select>" +
     '<div class="row">' +
-    '<md-outlined-text-field class="grow" data-addr="phone" label="Phone" value="' + escapeAttr(current.phone) + '" autocomplete="tel"></md-outlined-text-field>' +
-    '<md-outlined-text-field class="grow" data-addr="email" label="Email" value="' + escapeAttr(current.email) + '" autocomplete="email"></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="phone" label="Phone (optional)" value="' + escapeAttr(current.phone) + '" autocomplete="tel"></md-outlined-text-field>' +
+    '<md-outlined-text-field class="grow" data-addr="email" label="Email" value="' + escapeAttr(current.email) + '" autocomplete="email" supporting-text="Required on the ship-from address for international shipments."></md-outlined-text-field>' +
     "</div>" +
     '<label class="check-row"><md-checkbox data-addr="isDefault" touch-target="wrapper" aria-label="Default address"' + (current.isDefault ? " checked" : "") + "></md-checkbox><span>Default address</span></label>" +
-    '<p class="err" data-addr-err hidden></p>' +
+    '<p class="err" data-addr-err hidden role="alert"></p>' +
     '<div class="actions">' +
     '<md-text-button data-addr-cancel type="button">Cancel</md-text-button>' +
     '<md-filled-button data-addr-save type="button">Save address</md-filled-button>' +
@@ -909,15 +1196,33 @@ function saveAddressForm(containerId) {
     body[key] = field.tagName === "MD-CHECKBOX" ? field.checked : field.value;
   });
   body.locationType = body.locationType || "commercial";
-  var missing = ["label", "name", "street", "city", "province", "postalCode"].filter(function (key) {
-    return !String(body[key] || "").trim();
+  var firstInvalid = null;
+  ["label", "name", "street", "city", "province", "postalCode", "country"].forEach(function (key) {
+    var field = root.querySelector("[data-addr='" + key + "']");
+    var blank = !String(body[key] || "").trim();
+    var postal = key === "postalCode" ? countryApi().postalError(body.postalCode, body.country || "CA") : "";
+    var message = "";
+    if (blank && key === "postalCode") {
+      message = postal;
+    } else if (blank) {
+      message = "Enter the " + (key === "postalCode" ? "postal code" : key) + ".";
+    } else if (postal) {
+      message = postal;
+    }
+    if (field) {
+      setFieldError(field, message);
+      if (message && !firstInvalid) {
+        firstInvalid = field;
+      }
+    }
   });
-  if (missing.length) {
+  if (firstInvalid) {
     var errEl = root.querySelector("[data-addr-err]");
     if (errEl) {
       errEl.hidden = false;
-      errEl.textContent = "Label, contact name, street, city, province, and postal code are required.";
+      errEl.textContent = "Fix the highlighted address fields.";
     }
+    firstInvalid.focus();
     return;
   }
   var method = state.editingAddressId ? "PATCH" : "POST";
@@ -941,19 +1246,27 @@ function saveAddressForm(containerId) {
 }
 
 /**
- * Renders the Settings address list.
+ * Renders saved ship-from addresses as list rows with an Edit action.
  */
 function renderAddressList() {
   var root = document.getElementById("addr-list");
   root.innerHTML = "";
   state.addresses.forEach(function (address) {
-    var card = document.createElement("md-filled-card");
-    card.className = "addr-row";
-    var text = document.createElement("p");
-    text.textContent = address.label + (address.isDefault ? " (default)" : "");
+    var row = document.createElement("div");
+    row.className = "list-row";
+    var text = document.createElement("div");
+    var title = document.createElement("p");
+    title.className = "list-row-title";
+    title.textContent = address.label;
+    var support = document.createElement("p");
+    support.className = "list-row-support";
+    support.textContent = address.isDefault ? "Default ship-from" : "Ship-from address";
+    text.appendChild(title);
+    text.appendChild(support);
     var edit = document.createElement("md-text-button");
     edit.type = "button";
     edit.textContent = "Edit";
+    edit.setAttribute("aria-label", "Edit " + address.label);
     /**
      * Opens the Settings address form for this saved address.
      */
@@ -961,9 +1274,9 @@ function renderAddressList() {
       state.editingAddressId = address.id;
       renderAddressForm("settings-form", address);
     });
-    card.appendChild(text);
-    card.appendChild(edit);
-    root.appendChild(card);
+    row.appendChild(text);
+    row.appendChild(edit);
+    root.appendChild(row);
   });
 }
 
@@ -1104,23 +1417,69 @@ function logOut() {
     showScreen("login");
     setHidden("env-indicator", true);
     setHidden("banner-fixture", true);
+    setHidden("nav-bar", true);
   });
 }
  */
 
 /**
- * Enforces exclusive selection in a filter-chip group.
+ * Selects one segmented radio and updates check marks, tabindex, and state.
  */
-function bindExclusiveChips(attr, onChange) {
-  $all("md-filter-chip[" + attr + "]").forEach(function (chip) {
+function selectSegment(group, attr, value, onChange) {
+  var buttons = $all("button[" + attr + "]", group);
+  buttons.forEach(function (button) {
+    var on = button.getAttribute(attr) === value;
+    button.setAttribute("aria-checked", on ? "true" : "false");
+    button.tabIndex = on ? 0 : -1;
+    var check = button.querySelector(".check");
+    if (on && !check) {
+      var icon = document.createElement("md-icon");
+      icon.className = "check";
+      icon.textContent = "check";
+      button.insertBefore(icon, button.firstChild);
+    } else if (!on && check) {
+      check.remove();
+    }
+  });
+  onChange(value);
+}
+
+/**
+ * Binds a segmented radio group for pointer and arrow-key selection.
+ */
+function bindSegmented(groupId, attr, onChange) {
+  var group = document.getElementById(groupId);
+  if (!group) {
+    return;
+  }
+  var buttons = $all("button[" + attr + "]", group);
+  buttons.forEach(function (button, index) {
+    button.tabIndex = button.getAttribute("aria-checked") === "true" ? 0 : -1;
     /**
-     * Selects this chip and clears the others in the group.
+     * Selects this segment from a pointer click.
      */
-    chip.addEventListener("click", function () {
-      $all("md-filter-chip[" + attr + "]").forEach(function (other) {
-        other.selected = other === chip;
-      });
-      onChange(chip.getAttribute(attr));
+    button.addEventListener("click", function () {
+      selectSegment(group, attr, button.getAttribute(attr), onChange);
+    });
+    /**
+     * Moves exclusive selection with arrow keys.
+     */
+    button.addEventListener("keydown", function (event) {
+      var next = index;
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+        next = (index + 1) % buttons.length;
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+        next = (index - 1 + buttons.length) % buttons.length;
+      } else if (event.key === " " || event.key === "Enter") {
+        event.preventDefault();
+        selectSegment(group, attr, button.getAttribute(attr), onChange);
+        return;
+      } else {
+        return;
+      }
+      event.preventDefault();
+      selectSegment(group, attr, buttons[next].getAttribute(attr), onChange);
+      buttons[next].focus();
     });
   });
 }
@@ -1154,7 +1513,7 @@ function buildQuote() {
     to: destinationAddress(),
     boxes: state.boxes,
     service: state.service,
-    signatureRequired: document.getElementById("sig").selected,
+    signatureRequired: document.getElementById("sig").checked,
     customs: needsCustoms(fieldValue("to-country")) ? {
       products: state.products,
       duties: state.duties,
@@ -1173,41 +1532,87 @@ function needsCustoms(country) {
 }
 
 /**
- * Validates Get a rate fields before requesting rates or opening customs.
+ * Validates one Get a rate field and returns the error message, or empty.
+ */
+function rateFieldMessage(id) {
+  var api = countryApi();
+  if (id === "to-name" && api.isBlank(fieldValue("to-name"))) {
+    return "Enter the recipient name.";
+  }
+  if (id === "to-address" && api.isBlank(fieldValue("to-address"))) {
+    return "Enter the street address.";
+  }
+  if (id === "to-postal") {
+    return api.postalError(fieldValue("to-postal"), fieldValue("to-country"));
+  }
+  if (id === "to-city" && api.isBlank(fieldValue("to-city"))) {
+    return "Enter the city.";
+  }
+  if (id === "to-province" && api.isBlank(fieldValue("to-province"))) {
+    return "Enter the province or state.";
+  }
+  if (id === "to-country-input" && !api.countryByCode(typeof QUIP_COUNTRIES === "undefined" ? [] : QUIP_COUNTRIES, fieldValue("to-country"))) {
+    return "Choose a country from the list.";
+  }
+  if (id === "to-email" && needsCustoms(fieldValue("to-country")) && api.isBlank(fieldValue("to-email"))) {
+    return "Enter an email. International shipments need an email on both ends.";
+  }
+  return "";
+}
+
+/**
+ * Validates Get a rate fields on the fields themselves.
  * Fixture mode, including faketoken, counts as Freightcom-ready even with no live key.
  */
 function validateRateForm() {
+  state.rateSubmitted = true;
   showError("rate-err", "");
+  var ids = ["to-name", "to-address", "to-postal", "to-city", "to-province", "to-country-input", "to-email"];
+  ids.forEach(function (id) {
+    setFieldError(id, rateFieldMessage(id));
+  });
   if (!state.settings || !(state.settings.freightcomReady || state.settings.fixtures)) {
     showError("fc-missing", "Freightcom key is not set. Add it in Settings to get rates.");
     return false;
   }
   if (!selectedFromAddress("from-select")) {
+    setFieldError("from-select", "Add a ship-from address first.");
     showError("rate-err", "Add a ship-from address first.");
+    focusFirstInvalid(["from-select"].concat(ids));
     return false;
   }
-  if (!fieldValue("to-postal") || !fieldValue("to-city") || !fieldValue("to-province")) {
-    showError("rate-err", "Enter postal code, city, and province.");
-    return false;
-  }
-  if (!fieldValue("to-name") || !fieldValue("to-address")) {
-    showError("rate-err", "Enter the recipient name and street address.");
-    return false;
-  }
+  setFieldError("from-select", "");
   if (needsCustoms(fieldValue("to-country"))) {
     var from = selectedFromAddress("from-select");
-    if (!from || !from.email || !fieldValue("to-email")) {
-      showError("rate-err", "International shipments need an email on both the ship-from address and the destination.");
-      return false;
+    if (!from || !from.email) {
+      showError("rate-err", "International shipments need an email on the ship-from address.");
     }
   }
+  var invalid = ids.filter(function (id) {
+    return !!rateFieldMessage(id);
+  });
+  if (invalid.length || (needsCustoms(fieldValue("to-country")) && selectedFromAddress("from-select") && !selectedFromAddress("from-select").email)) {
+    showError("rate-err", document.getElementById("rate-err").textContent || "Fix the highlighted fields.");
+    focusFirstInvalid(ids);
+    return false;
+  }
   return true;
+}
+
+/**
+ * Revalidates one Get a rate field after blur. Typing does not show errors.
+ */
+function revalidateRateField(id) {
+  setFieldError(id, rateFieldMessage(id));
 }
 
 /**
  * Starts Get rates, routing through customs when the destination is outside Canada.
  */
 function startGetRates() {
+  if (state.ratesBusy) {
+    return;
+  }
   if (!validateRateForm()) {
     return;
   }
@@ -1241,12 +1646,27 @@ function collectProductsFromDom() {
  * Validates customs products then requests rates.
  */
 function submitCustoms() {
+  state.customsSubmitted = true;
   collectProductsFromDom();
-  var missing = state.products.some(function (product) {
-    return !product.description || !product.hsCode || !product.unitValue;
+  var firstInvalid = null;
+  $all("#products .product").forEach(function (card) {
+    $all("[data-product]", card).forEach(function (field) {
+      var key = field.getAttribute("data-field");
+      var message = "";
+      if ((key === "description" || key === "hsCode" || key === "unitValue") && countryApi().isBlank(field.value)) {
+        message = key === "description" ? "Enter a product description." : key === "hsCode" ? "Enter an HS code." : "Enter a unit value.";
+      }
+      if (field.tagName !== "MD-CHECKBOX") {
+        setFieldError(field, message);
+        if (message && !firstInvalid) {
+          firstInvalid = field;
+        }
+      }
+    });
   });
-  if (missing) {
+  if (firstInvalid) {
     showError("customs-err", "Each product needs a description, HS code, and unit value.");
+    firstInvalid.focus();
     return;
   }
   showError("customs-err", "");
@@ -1260,8 +1680,17 @@ function requestRates() {
   state.quote = buildQuote();
   state.rates = [];
   state.selectedRate = null;
+  state.ratesBusy = true;
+  var getRates = document.getElementById("get-rates");
+  var customsRates = document.getElementById("customs-rates");
+  if (getRates) {
+    getRates.disabled = true;
+  }
+  if (customsRates) {
+    customsRates.disabled = true;
+  }
   showScreen("rates");
-  setHidden("rate-wait", false);
+  setProgress("rate-progress", true);
   showError("rates-err", "");
   setText("rate-summary", rateSummary(state.quote));
   document.getElementById("rate-list").innerHTML = "";
@@ -1269,7 +1698,14 @@ function requestRates() {
     var id = started.request_id || started.id;
     return pollRates(id, 0);
   }).catch(function (err) {
-    setHidden("rate-wait", true);
+    state.ratesBusy = false;
+    setProgress("rate-progress", false);
+    if (getRates) {
+      getRates.disabled = false;
+    }
+    if (customsRates) {
+      customsRates.disabled = false;
+    }
     showError("rates-err", err.message);
   });
 }
@@ -1287,7 +1723,16 @@ function pollRates(id, attempt) {
     "&weightKg=" + encodeURIComponent(String((quote.boxes && quote.boxes[0] && quote.boxes[0].weightKg) || ""));
   return api("GET", "/api/quip/rates/" + id + query).then(function (payload) {
     if (payload.done) {
-      setHidden("rate-wait", true);
+      state.ratesBusy = false;
+      setProgress("rate-progress", false);
+      var getRatesDone = document.getElementById("get-rates");
+      var customsRatesDone = document.getElementById("customs-rates");
+      if (getRatesDone) {
+        getRatesDone.disabled = false;
+      }
+      if (customsRatesDone) {
+        customsRatesDone.disabled = false;
+      }
       state.rates = payload.rates || [];
       if (!state.rates.length) {
         showError("rates-err", "No rates returned.");
@@ -1298,7 +1743,8 @@ function pollRates(id, attempt) {
       return;
     }
     if (attempt + 1 >= MAX_POLLS) {
-      setHidden("rate-wait", true);
+      state.ratesBusy = false;
+      setProgress("rate-progress", false);
       showError("rates-err", "Freightcom rates timed out. Try again.");
       return;
     }
@@ -1321,6 +1767,25 @@ function rateSummary(quote) {
 }
 
 /**
+ * Builds the accessible name for one rate option.
+ */
+function rateAccessibleName(rate) {
+  var price = "$" + rate.price + " " + (rate.currency || "CAD");
+  var transit = "";
+  if (rate.transitDays) {
+    transit = ", " + rate.transitDays + " business day" + (Number(rate.transitDays) === 1 ? "" : "s");
+  }
+  return (rate.name || "Rate") + ", " + price + transit;
+}
+
+/**
+ * Formats a rate price with currency.
+ */
+function formatRatePrice(rate) {
+  return "$" + rate.price + " " + (rate.currency || "CAD");
+}
+
+/**
  * Renders radio rate cards. The cheapest rate is pre-selected.
  */
 function renderRates() {
@@ -1329,20 +1794,25 @@ function renderRates() {
   state.rates.forEach(function (rate, index) {
     var card = document.createElement("md-filled-card");
     card.className = "rate" + (index === 0 ? " on" : "");
+    card.setAttribute("role", "radio");
+    card.setAttribute("aria-checked", index === 0 ? "true" : "false");
+    card.setAttribute("aria-label", rateAccessibleName(rate));
+    card.tabIndex = index === 0 ? 0 : -1;
     var radio = document.createElement("md-radio");
     radio.name = "rate";
     radio.value = String(index);
     radio.checked = index === 0;
-    radio.setAttribute("aria-label", rate.name);
+    radio.tabIndex = -1;
+    radio.setAttribute("aria-hidden", "true");
     var name = document.createElement("span");
     name.className = "rate-name";
     name.textContent = rate.name;
     var price = document.createElement("span");
     price.className = "rate-price";
-    price.textContent = "$" + rate.price;
+    price.textContent = formatRatePrice(rate);
     var eta = document.createElement("span");
     eta.className = "rate-eta";
-    eta.textContent = rate.transitDays ? rate.transitDays + " business days" : "";
+    eta.textContent = rate.transitDays ? rate.transitDays + " business day" + (Number(rate.transitDays) === 1 ? "" : "s") : "";
     card.appendChild(radio);
     card.appendChild(name);
     card.appendChild(price);
@@ -1352,24 +1822,44 @@ function renderRates() {
      */
     card.addEventListener("click", function () {
       selectRate(index);
+      card.focus();
     });
     /**
-     * Selects this rate card from the radio control.
+     * Moves rate selection with arrow keys. Tab leaves the group once.
      */
-    radio.addEventListener("change", function () {
-      selectRate(index);
+    card.addEventListener("keydown", function (event) {
+      var next = index;
+      if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+        next = (index + 1) % state.rates.length;
+      } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+        next = (index - 1 + state.rates.length) % state.rates.length;
+      } else if (event.key === " " || event.key === "Enter") {
+        event.preventDefault();
+        selectRate(index);
+        return;
+      } else {
+        return;
+      }
+      event.preventDefault();
+      selectRate(next);
+      var cards = $all(".rate");
+      if (cards[next]) {
+        cards[next].focus();
+      }
     });
     root.appendChild(card);
   });
 }
 
 /**
- * Selects one rate card.
+ * Selects one rate card and updates radio, outline, and roving tabindex.
  */
 function selectRate(index) {
   state.selectedRate = state.rates[index];
   $all(".rate").forEach(function (card, i) {
     card.classList.toggle("on", i === index);
+    card.setAttribute("aria-checked", i === index ? "true" : "false");
+    card.tabIndex = i === index ? 0 : -1;
     var radio = card.querySelector("md-radio");
     if (radio) {
       radio.checked = i === index;
@@ -1389,22 +1879,25 @@ function openBooking() {
     state.bookingAttemptId = newId();
   }
   fillAddressSelect("book-from", selectedFromAddress("from-select") && selectedFromAddress("from-select").id);
-  setText("pay-total", "$" + state.selectedRate.price);
+  setText("pay-total", formatRatePrice(state.selectedRate));
   showScreen("booking");
   showError("book-err", "");
   state.paymentLoading = true;
   state.paymentMethod = null;
   setConfirmEnabled(false);
+  setProgress("pay-progress", true);
   setText("pay-method", "Loading payment methods…");
   setHidden("pay-select", true);
   api("GET", "/api/quip/payment-methods").then(function (data) {
     var items = data.items || [];
     state.paymentMethods = items;
     state.paymentLoading = false;
+    setProgress("pay-progress", false);
     fillPaymentSelect(items);
     setConfirmEnabled(!!state.paymentMethod);
   }).catch(function (err) {
     state.paymentLoading = false;
+    setProgress("pay-progress", false);
     setConfirmEnabled(false);
     showError("book-err", err.message);
   });
@@ -1477,9 +1970,26 @@ function fillPaymentSelect(items) {
  * Confirms booking and polls until the label is ready.
  */
 function confirmBooking() {
+  state.bookingSubmitted = true;
   showError("book-err", "");
   if (state.bookingInFlight) {
     return;
+  }
+  if (state.pickup === "pickup") {
+    if (countryApi().isBlank(fieldValue("ready-time"))) {
+      setFieldError("ready-time", "Enter a ready time such as 14h.");
+    } else {
+      setFieldError("ready-time", "");
+    }
+    if (countryApi().isBlank(fieldValue("closing-time"))) {
+      setFieldError("closing-time", "Enter a closing time such as 17h.");
+    } else {
+      setFieldError("closing-time", "");
+    }
+    if (countryApi().isBlank(fieldValue("ready-time")) || countryApi().isBlank(fieldValue("closing-time"))) {
+      focusFirstInvalid(["ready-time", "closing-time"]);
+      return;
+    }
   }
   if (state.paymentLoading) {
     showError("book-err", "Payment methods are still loading.");
@@ -1515,6 +2025,7 @@ function confirmBooking() {
   }).then(function (started) {
     rememberShipment(started.id);
     showScreen("booked");
+    setProgress("book-progress", true);
     setText("booked-title", "Booking submitted");
     setText("booked-ref", "Waiting for the label…");
     setHidden("booked-resume", false);
@@ -1569,12 +2080,14 @@ function pollShipment(id, attempt) {
     if (payload.status === "booked") {
       state.shipment = payload;
       state.bookingInFlight = false;
+      setProgress("book-progress", false);
       setHidden("booked-resume", true);
       renderBooked();
       return;
     }
     if (payload.status === "failed") {
       state.bookingInFlight = false;
+      setProgress("book-progress", false);
       showError("booked-err", "Booking failed");
       return;
     }
@@ -1823,7 +2336,7 @@ function loadApiLog() {
 }
 
 /**
- * Renders diagnostic entries as expandable Material cards, newest first.
+ * Renders diagnostic entries as expandable list rows, newest first.
  */
 function renderApiLog() {
   var root = document.getElementById("log-list");
@@ -1833,22 +2346,27 @@ function renderApiLog() {
   root.innerHTML = "";
   setHidden("log-empty", state.logEntries.length > 0);
   state.logEntries.forEach(function (entry) {
-    var card = document.createElement("md-filled-card");
-    card.className = "log-entry" + (entry.error || (entry.status && entry.status >= 400) ? " error" : "");
+    var row = document.createElement("div");
+    row.className = "log-entry" + (entry.error || (entry.status && entry.status >= 400) ? " error" : "");
     var head = document.createElement("div");
     head.className = "log-entry-head";
-    var kind = document.createElement("span");
+    var text = document.createElement("div");
+    text.className = "log-entry-text";
+    var kind = document.createElement("div");
     kind.className = "log-kind";
     kind.textContent = (entry.kind || "call") + " · " + (entry.method || "") + " " + (entry.endpoint || "");
-    var meta = document.createElement("span");
+    var meta = document.createElement("div");
     meta.className = "log-meta";
     meta.textContent = (entry.ts || "") + " · env=" + (entry.env || "") +
       (entry.status != null ? " · " + entry.status : "") +
       (entry.elapsedMs != null ? " · " + entry.elapsedMs + " ms" : "") +
       (entry.ref ? " · " + entry.ref : "");
+    text.appendChild(kind);
+    text.appendChild(meta);
     var expand = document.createElement("md-text-button");
     expand.type = "button";
     expand.textContent = state.logOpenId === entry.id ? "Hide" : "Expand";
+    expand.setAttribute("aria-expanded", state.logOpenId === entry.id ? "true" : "false");
     /**
      * Toggles the request and response for this diagnostic entry.
      */
@@ -1856,10 +2374,9 @@ function renderApiLog() {
       state.logOpenId = state.logOpenId === entry.id ? "" : entry.id;
       renderApiLog();
     });
-    head.appendChild(kind);
-    head.appendChild(meta);
+    head.appendChild(text);
     head.appendChild(expand);
-    card.appendChild(head);
+    row.appendChild(head);
     if (state.logOpenId === entry.id) {
       var detail = document.createElement("div");
       detail.className = "log-detail";
@@ -1884,7 +2401,7 @@ function renderApiLog() {
       });
       var copy = document.createElement("md-outlined-button");
       copy.type = "button";
-      copy.textContent = "Copy for bug report";
+      copy.textContent = "Copy";
       /**
        * Copies this entry so it can be pasted into a bug report.
        */
@@ -1896,9 +2413,9 @@ function renderApiLog() {
       detail.appendChild(resLabel);
       detail.appendChild(resPre);
       detail.appendChild(copy);
-      card.appendChild(detail);
+      row.appendChild(detail);
     }
-    root.appendChild(card);
+    root.appendChild(row);
   });
 }
 
@@ -1911,7 +2428,7 @@ function copyLogEntry(entry) {
    * Shows the copied confirmation after a successful clipboard write.
    */
   function copied() {
-    setHidden("log-copied", false);
+    showSnackbar("Copied");
   }
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(copied).catch(function () {
@@ -1968,27 +2485,62 @@ function downloadApiLog() {
 }
 
 /**
+ * Formats a masked key for the Settings list row. Full keys never appear.
+ */
+function maskedKeyLabel(mask) {
+  if (!mask || !mask.set) {
+    return "Not set";
+  }
+  var display = String(mask.display || "");
+  var last = display.replace(/^Set \.\.\.\./, "");
+  return last ? "Masked ···" + last : "Masked";
+}
+
+/**
  * Fills Settings fields from public masked settings.
  */
 function fillSettingsForm() {
   var settings = state.settings || {};
-  setFieldValue("fc-key-display", (settings.freightcomApiKey && settings.freightcomApiKey.display) || "Not set");
-  setFieldValue("places-key-display", (settings.googlePlacesKey && settings.googlePlacesKey.display) || "Not set");
+  setText("fc-key-display", maskedKeyLabel(settings.freightcomApiKey));
+  setText("places-key-display", maskedKeyLabel(settings.googlePlacesKey));
   setFieldValue("environment", settings.environment || "test");
   var box = settings.defaultBox || {};
   setFieldValue("def-weight", box.weightKg || "");
   setFieldValue("def-length", box.lengthCm || "");
   setFieldValue("def-width", box.widthCm || "");
   setFieldValue("def-height", box.heightCm || "");
-  setFieldValue("fc-key-entry", "");
-  setFieldValue("places-key-entry", "");
+  setFieldValue("replace-key-entry", "");
   renderAddressList();
+}
+
+/**
+ * Validates default-box measurements before Settings save.
+ */
+function validateSettingsForm() {
+  state.settingsSubmitted = true;
+  var ids = ["def-weight", "def-length", "def-width", "def-height"];
+  var ok = true;
+  ids.forEach(function (id) {
+    var number = Number(fieldValue(id));
+    var message = !isFinite(number) || number <= 0 ? "Enter a measurement greater than zero." : "";
+    setFieldError(id, message);
+    if (message) {
+      ok = false;
+    }
+  });
+  if (!ok) {
+    focusFirstInvalid(ids);
+  }
+  return ok;
 }
 
 /**
  * Saves Settings, including optional replacement keys.
  */
 function saveSettings(extra) {
+  if (!extra && !validateSettingsForm()) {
+    return Promise.resolve();
+  }
   var body = extra || {};
   body.environment = fieldValue("environment") || "test";
   body.defaultBox = {
@@ -1997,20 +2549,81 @@ function saveSettings(extra) {
     widthCm: Number(fieldValue("def-width")) || 30,
     heightCm: Number(fieldValue("def-height")) || 25,
   };
-  if (fieldValue("fc-key-entry")) {
-    body.freightcomApiKey = fieldValue("fc-key-entry");
-  }
-  if (fieldValue("places-key-entry")) {
-    body.googlePlacesKey = fieldValue("places-key-entry");
-  }
   return api("POST", "/api/quip/settings", body).then(function (data) {
     state.settings = data;
     applyBanners();
     fillSettingsForm();
-    setHidden("settings-saved", false);
+    showSnackbar("Saved");
   }).catch(function (err) {
     showError("settings-err", err.message);
   });
+}
+
+/**
+ * Opens the replace-key dialog for Freightcom or Places.
+ */
+function openReplaceDialog(kind) {
+  state.replaceKind = kind;
+  setText("replace-headline", kind === "places" ? "Replace Places key" : "Replace Freightcom key");
+  setFieldValue("replace-key-entry", "");
+  setFieldError("replace-key-entry", "");
+  var dialog = document.getElementById("replace-dialog");
+  if (dialog && typeof dialog.show === "function") {
+    dialog.show();
+  }
+}
+
+/**
+ * Saves the replacement key from the dialog. The typed value is never shown again.
+ */
+function saveReplaceKey() {
+  var value = fieldValue("replace-key-entry");
+  if (countryApi().isBlank(value)) {
+    setFieldError("replace-key-entry", "Enter the new key.");
+    document.getElementById("replace-key-entry").focus();
+    return;
+  }
+  var extra = {};
+  if (state.replaceKind === "places") {
+    extra.googlePlacesKey = value;
+  } else {
+    extra.freightcomApiKey = value;
+  }
+  var dialog = document.getElementById("replace-dialog");
+  if (dialog && typeof dialog.close === "function") {
+    dialog.close();
+  }
+  setFieldValue("replace-key-entry", "");
+  saveSettings(extra);
+}
+
+/**
+ * Opens the destructive clear confirmation for Freightcom or Places.
+ */
+function openClearDialog(kind) {
+  state.clearKind = kind;
+  var freightcom = kind !== "places";
+  setText("clear-headline", freightcom ? "Clear Freightcom key?" : "Clear Places key?");
+  setText("clear-copy", freightcom
+    ? "Rates and booking stay disabled until a Freightcom key is saved again."
+    : "Address entry stays plain text until a Places key is saved again.");
+  setText("clear-confirm", freightcom ? "Clear Freightcom key" : "Clear Places key");
+  var dialog = document.getElementById("clear-dialog");
+  if (dialog && typeof dialog.show === "function") {
+    dialog.show();
+  }
+}
+
+/**
+ * Clears the confirmed API key.
+ */
+function confirmClearKey() {
+  var extra = state.clearKind === "places" ? { clearGooglePlacesKey: true } : { clearFreightcomApiKey: true };
+  var dialog = document.getElementById("clear-dialog");
+  if (dialog && typeof dialog.close === "function") {
+    dialog.close();
+  }
+  saveSettings(extra);
 }
 
 /**
@@ -2232,7 +2845,7 @@ function choosePlace(placeId) {
     setFieldValue("to-province", data.province || destCity.region || "");
     setFieldValue("to-postal", data.postalCode || "");
     if (data.country) {
-      setFieldValue("to-country", data.country);
+      setCountryCode(data.country);
     }
   });
 }
@@ -2328,26 +2941,31 @@ function bindUi() {
   document.getElementById("logout").addEventListener("click", logOut);
   */
   /**
-   * Opens Settings from the top app bar.
+   * Opens Settings from the app bar or compact navigation.
    */
-  document.getElementById("open-settings").addEventListener("click", function () {
+  function openSettings() {
     fillSettingsForm();
     showScreen("settings");
-  });
+  }
   /**
-   * Opens the diagnostic API log from the top app bar.
+   * Opens the diagnostic API log from the app bar or compact navigation.
    */
-  document.getElementById("open-log").addEventListener("click", function () {
+  function openLog() {
     showScreen("log");
-    setHidden("log-copied", true);
+    hideSnackbar();
     loadApiLog();
-  });
+  }
   /**
-   * Leaves the API log and returns to Get a rate.
+   * Returns to Get a rate from compact navigation.
    */
-  document.getElementById("log-back").addEventListener("click", function () {
+  function openRate() {
     showScreen("rate");
-  });
+  }
+  document.getElementById("open-settings").addEventListener("click", openSettings);
+  document.getElementById("open-log").addEventListener("click", openLog);
+  document.getElementById("nav-settings").addEventListener("click", openSettings);
+  document.getElementById("nav-log").addEventListener("click", openLog);
+  document.getElementById("nav-rate").addEventListener("click", openRate);
   document.getElementById("download-log").addEventListener("click", downloadApiLog);
   $all("md-filter-chip[data-log-kind]").forEach(function (chip) {
     /**
@@ -2363,12 +2981,6 @@ function bindUi() {
     });
   });
   document.getElementById("bar-back").addEventListener("click", goBack);
-  /**
-   * Leaves Settings and returns to Get a rate.
-   */
-  document.getElementById("settings-back").addEventListener("click", function () {
-    showScreen("rate");
-  });
   /**
    * Opens the inline ship-from form on Get a rate.
    */
@@ -2464,33 +3076,81 @@ function bindUi() {
     saveSettings();
   });
   /**
-   * Clears the stored Freightcom key.
+   * Opens the Freightcom replace-key dialog.
    */
-  document.getElementById("clear-fc").addEventListener("click", function () {
-    saveSettings({ clearFreightcomApiKey: true });
+  document.getElementById("replace-fc").addEventListener("click", function () {
+    openReplaceDialog("freightcom");
   });
   /**
-   * Clears the stored Places key.
+   * Opens the Places replace-key dialog.
+   */
+  document.getElementById("replace-places").addEventListener("click", function () {
+    openReplaceDialog("places");
+  });
+  /**
+   * Confirms clearing the stored Freightcom key.
+   */
+  document.getElementById("clear-fc").addEventListener("click", function () {
+    openClearDialog("freightcom");
+  });
+  /**
+   * Confirms clearing the stored Places key.
    */
   document.getElementById("clear-places").addEventListener("click", function () {
-    saveSettings({ clearGooglePlacesKey: true });
+    openClearDialog("places");
   });
+  /**
+   * Closes the replace-key dialog without saving.
+   */
+  document.getElementById("replace-cancel").addEventListener("click", function () {
+    document.getElementById("replace-dialog").close();
+    setFieldValue("replace-key-entry", "");
+  });
+  document.getElementById("replace-save").addEventListener("click", saveReplaceKey);
+  /**
+   * Closes the clear-key dialog without clearing.
+   */
+  document.getElementById("clear-cancel").addEventListener("click", function () {
+    document.getElementById("clear-dialog").close();
+  });
+  document.getElementById("clear-confirm").addEventListener("click", confirmClearKey);
   document.getElementById("to-address").addEventListener("input", onAddressInput);
   bindCityAutofillClean(document.getElementById("to-city"), document.getElementById("to-province"));
   bindDestParse();
-  bindExclusiveChips("data-loc", function (value) {
+  ["to-name", "to-address", "to-postal", "to-city", "to-province", "to-email"].forEach(function (id) {
+    var field = document.getElementById(id);
+    if (!field) {
+      return;
+    }
+    /**
+     * Validates this Get a rate field after blur, once submit has been tried.
+     */
+    field.addEventListener("focusout", function () {
+      revalidateRateField(id);
+    });
+  });
+  bindSegmented("loc-group", "data-loc", function (value) {
     state.locationType = value;
   });
-  bindExclusiveChips("data-svc", function (value) {
+  bindSegmented("svc-group", "data-svc", function (value) {
     state.service = value;
     setText("service-heading", value === "pak" ? "Courier pak" : value === "pallet" ? "Pallet / LTL" : "Parcel");
   });
-  bindExclusiveChips("data-duty", function (value) {
+  bindSegmented("duty-group", "data-duty", function (value) {
     state.duties = value;
   });
-  bindExclusiveChips("data-pick", function (value) {
+  bindSegmented("pick-group", "data-pick", function (value) {
     state.pickup = value;
     setHidden("times", value !== "pickup");
+  });
+  window.addEventListener("scroll", updateAppBarScroll, { passive: true });
+  /**
+   * Dismisses the snackbar with Escape.
+   */
+  window.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      hideSnackbar();
+    }
   });
   // TEMPORARY (issue 18): bindOtp is commented out with two-factor. Restore: bindOtp();
   // bindOtp();

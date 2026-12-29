@@ -1,12 +1,14 @@
-/* Material 3 beginning pass.
+/* Material 3 classic colour scheme for Quip.
    Source: https://m3.material.io/develop/web
    Theming: https://material-web.dev/theming/material-theming/
    Color: https://material-web.dev/theming/color/
    Typography: https://material-web.dev/theming/typography/
    Shape: https://material-web.dev/theming/shape/
-   Issue palette tokens stay the source of brand colour. They are mapped onto
-   Material Web 2.0 --md-sys-color-* tokens. Material 3 Expressive is not used.
-   Wordmark face is a self-hosted Fraunces subset; body/UI type stays Roboto. */
+   Palette: White Smoke F2F4F3, Graphite 302B27, Jungle Teal 3F826D.
+   Primary-coloured text and icons on the light surface use #2F6654 so they
+   meet 4.5:1. Filled primary buttons stay Jungle Teal with white.
+   Dark mode primary stays #7FBCA6. Mustard D9A404 is not used.
+   Material 3 Expressive is not used. Wordmark face is a self-hosted Fraunces subset. */
 
 @font-face {
   font-family: "Fraunces Quip";
@@ -18,20 +20,40 @@
 
 :root {
   --surface: #F2F4F3;
-  --surface-container: #E4E9E7;
+  --surface-dim: #C5D1CC;
+  --surface-bright: #F7F9F8;
+  --surface-container-lowest: #FFFFFF;
+  --surface-container-low: #E8EEEC;
+  --surface-container: #D4DDD9;
+  --surface-container-high: #C5D1CC;
+  --surface-container-highest: #B7C5BF;
   --on-surface: #302B27;
   --on-surface-variant: #5A544E;
   --outline: #8A837C;
+  --outline-variant: #C5C0BA;
   --primary: #3F826D;
+  --primary-ink: #2F6654;
   --on-primary: #FFFFFF;
   --primary-container: #BFE3D6;
   --on-primary-container: #0E2E24;
+  --secondary: #4A6358;
+  --on-secondary: #FFFFFF;
   --secondary-container: #D9E8E1;
   --on-secondary-container: #1E3A30;
+  --tertiary: #4A5F72;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #D0E0EE;
+  --on-tertiary-container: #1A2C3A;
   --error: #8C1D18;
   --on-error: #FFFFFF;
   --error-container: #F9DEDC;
   --on-error-container: #410E0B;
+  --inverse-surface: #302B27;
+  --inverse-on-surface: #F2F4F3;
+  --inverse-primary: #7FBCA6;
+  --scrim: #000000;
+  --shadow: #000000;
+  --surface-tint: #3F826D;
   --label-paper: #FFFFFF;
   --label-ink: #302B27;
   --label-muted: #5A544E;
@@ -40,24 +62,39 @@
   --md-sys-color-on-primary: var(--on-primary);
   --md-sys-color-primary-container: var(--primary-container);
   --md-sys-color-on-primary-container: var(--on-primary-container);
-  --md-sys-color-secondary: var(--primary);
-  --md-sys-color-on-secondary: var(--on-primary);
+  --md-sys-color-secondary: var(--secondary);
+  --md-sys-color-on-secondary: var(--on-secondary);
   --md-sys-color-secondary-container: var(--secondary-container);
   --md-sys-color-on-secondary-container: var(--on-secondary-container);
+  --md-sys-color-tertiary: var(--tertiary);
+  --md-sys-color-on-tertiary: var(--on-tertiary);
+  --md-sys-color-tertiary-container: var(--tertiary-container);
+  --md-sys-color-on-tertiary-container: var(--on-tertiary-container);
   --md-sys-color-error: var(--error);
   --md-sys-color-on-error: var(--on-error);
   --md-sys-color-error-container: var(--error-container);
   --md-sys-color-on-error-container: var(--on-error-container);
   --md-sys-color-background: var(--surface);
+  --md-sys-color-on-background: var(--on-surface);
   --md-sys-color-surface: var(--surface);
   --md-sys-color-on-surface: var(--on-surface);
-  --md-sys-color-surface-container: var(--surface-container);
-  --md-sys-color-surface-container-low: var(--surface-container);
-  --md-sys-color-surface-container-high: var(--surface-container);
-  --md-sys-color-surface-container-highest: var(--surface-container);
+  --md-sys-color-surface-variant: var(--surface-container-highest);
   --md-sys-color-on-surface-variant: var(--on-surface-variant);
+  --md-sys-color-surface-dim: var(--surface-dim);
+  --md-sys-color-surface-bright: var(--surface-bright);
+  --md-sys-color-surface-container-lowest: var(--surface-container-lowest);
+  --md-sys-color-surface-container-low: var(--surface-container-low);
+  --md-sys-color-surface-container: var(--surface-container);
+  --md-sys-color-surface-container-high: var(--surface-container-high);
+  --md-sys-color-surface-container-highest: var(--surface-container-highest);
   --md-sys-color-outline: var(--outline);
-  --md-sys-color-outline-variant: var(--outline);
+  --md-sys-color-outline-variant: var(--outline-variant);
+  --md-sys-color-inverse-surface: var(--inverse-surface);
+  --md-sys-color-inverse-on-surface: var(--inverse-on-surface);
+  --md-sys-color-inverse-primary: var(--inverse-primary);
+  --md-sys-color-scrim: var(--scrim);
+  --md-sys-color-shadow: var(--shadow);
+  --md-sys-color-surface-tint: var(--surface-tint);
 
   --md-ref-typeface-brand: Roboto, "Noto Sans", sans-serif;
   --md-ref-typeface-plain: Roboto, "Noto Sans", sans-serif;
@@ -86,9 +123,10 @@
 
   --touch: 48px;
   --bar-height: 64px;
+  --nav-height: 80px;
   --layout-margin: 16px;
   --content-max: 720px;
-  --field-supporting-reserve: 20px;
+  --field-supporting-reserve: 40px;
 }
 
 @media (min-width: 600px) {
@@ -100,20 +138,38 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --surface: #302B27;
-    --surface-container: #3A352F;
+    --surface-dim: #2A2622;
+    --surface-bright: #3C3732;
+    --surface-container-lowest: #26221F;
+    --surface-container-low: #3A352F;
+    --surface-container: #454039;
+    --surface-container-high: #504A43;
+    --surface-container-highest: #5B554D;
     --on-surface: #F2F4F3;
     --on-surface-variant: #C9C2BA;
     --outline: #948C83;
+    --outline-variant: #5A544E;
     --primary: #7FBCA6;
+    --primary-ink: #7FBCA6;
     --on-primary: #0E2E24;
     --primary-container: #2A5C4C;
     --on-primary-container: #BFE3D6;
+    --secondary: #B8CCC2;
+    --on-secondary: #1E3A30;
     --secondary-container: #3E4A44;
     --on-secondary-container: #D9E8E1;
+    --tertiary: #B4C8D8;
+    --on-tertiary: #1A2C3A;
+    --tertiary-container: #334656;
+    --on-tertiary-container: #D0E0EE;
     --error: #F2B8B5;
     --on-error: #601410;
     --error-container: #8C1D18;
     --on-error-container: #F9DEDC;
+    --inverse-surface: #F2F4F3;
+    --inverse-on-surface: #302B27;
+    --inverse-primary: #3F826D;
+    --surface-tint: #7FBCA6;
   }
 }
 
@@ -150,4 +206,31 @@ h1 {
   margin: var(--space-5) 0 var(--space-2);
   font-size: var(--type-label);
   font-weight: 500;
+}
+
+/* Text and outlined controls on the light surface use the darker primary ink. */
+md-text-button {
+  --md-text-button-label-text-color: var(--primary-ink);
+  --md-text-button-hover-label-text-color: var(--primary-ink);
+  --md-text-button-focus-label-text-color: var(--primary-ink);
+  --md-text-button-pressed-label-text-color: var(--primary-ink);
+}
+
+md-outlined-button {
+  --md-outlined-button-label-text-color: var(--primary-ink);
+  --md-outlined-button-hover-label-text-color: var(--primary-ink);
+  --md-outlined-button-focus-label-text-color: var(--primary-ink);
+  --md-outlined-button-pressed-label-text-color: var(--primary-ink);
+}
+
+md-radio {
+  --md-radio-selected-icon-color: var(--primary-ink);
+  --md-radio-selected-hover-icon-color: var(--primary-ink);
+  --md-radio-selected-focus-icon-color: var(--primary-ink);
+  --md-radio-selected-pressed-icon-color: var(--primary-ink);
+}
+
+md-checkbox {
+  --md-checkbox-selected-container-color: var(--primary);
+  --md-checkbox-selected-icon-color: var(--on-primary);
 }
