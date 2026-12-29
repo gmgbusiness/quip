@@ -922,7 +922,7 @@ describe("paragraph address parse", function () {
   });
 
   /**
-   * Example 1: one line, no commas, company prefix, accented city, trailing Canada.
+   * Example 1: one line, no commas, company prefix identified by the museum keyword, accented city, trailing Canada.
    */
   it("parses Example 1 as company, street, Montréal, QC, postal, and Canada", function () {
     var input = "montreal museum of arts 1380 Sherbrooke St W Montréal QC H3G 1J5 Canada";
@@ -1078,6 +1078,161 @@ describe("paragraph address parse", function () {
     assert.equal(blurred.email, "kept@example.com");
     assert.equal(pasted.phone, "4183656940");
     assert.equal(pasted.email, "Johnny@supermegacorp.com");
+  });
+
+  /**
+   * Asserts the issue 34 failing example fields, including as-typed .comm email.
+   */
+  function assertIssue34Example(parsed) {
+    assert.equal(parsed.name, "Johnny Appleseed");
+    assert.equal(parsed.company, "T&T Supermarkets");
+    assert.equal(parsed.email, "johnny@ttsupermarkets.comm");
+    assert.equal(parsed.phone, "4184759384");
+    assert.equal(parsed.street, "26 Edward St");
+    assert.equal(parsed.unit, "");
+    assert.equal(parsed.city, "Toronto");
+    assert.equal(parsed.province, "ON");
+    assert.equal(parsed.postalCode, "M5G 1C9");
+    assert.equal(parsed.country, "CA");
+    assert.equal(parsed.remainder, "");
+    assert.equal(parsed.flagged, false);
+  }
+
+  /**
+   * Issue 34 failing one-line paste: embedded email and phone, name then company keyword phrase.
+   */
+  it("parses the issue 34 one-line paste with embedded email and phone", function () {
+    var input = "Johnny Appleseed T&T Supermarkets johnny@ttsupermarkets.comm 4184759384 26 Edward St Toronto ON M5G 1C9 Canada";
+    assertIssue34Example(addressParse.parseAddress(input));
+  });
+
+  /**
+   * Museum regression: company is claimed by the museum keyword, and the issue 31 split stays unchanged.
+   */
+  it("keeps the museum example company split after keyword identification", function () {
+    var parsed = addressParse.parseAddress("montreal museum of arts 1380 Sherbrooke St W Montréal QC H3G 1J5 Canada");
+    assert.equal(parsed.name, "");
+    assert.equal(parsed.company, "montreal museum of arts");
+    assert.equal(parsed.street, "1380 Sherbrooke St W");
+    assert.equal(parsed.city, "Montréal");
+    assert.equal(parsed.province, "QC");
+    assert.equal(parsed.postalCode, "H3G 1J5");
+    assert.equal(parsed.country, "CA");
+    assert.equal(parsed.remainder, "");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * Embedded email and phone at the start of a one-line paste still fill contact fields.
+   */
+  it("extracts email and phone at the start of a one-line paste", function () {
+    assertIssue34Example(addressParse.parseAddress(
+      "johnny@ttsupermarkets.comm 4184759384 Johnny Appleseed T&T Supermarkets 26 Edward St Toronto ON M5G 1C9 Canada"
+    ));
+  });
+
+  /**
+   * Embedded email and phone after the address block still fill contact fields.
+   */
+  it("extracts email and phone at the end of a one-line paste", function () {
+    assertIssue34Example(addressParse.parseAddress(
+      "Johnny Appleseed T&T Supermarkets 26 Edward St Toronto ON M5G 1C9 Canada johnny@ttsupermarkets.comm 4184759384"
+    ));
+  });
+
+  /**
+   * Comma-separated issue 34 paste keeps the same field split.
+   */
+  it("parses the issue 34 paste from a comma-separated form", function () {
+    assertIssue34Example(addressParse.parseAddress(
+      "Johnny Appleseed, T&T Supermarkets, johnny@ttsupermarkets.comm, 4184759384, 26 Edward St, Toronto, ON M5G 1C9, Canada"
+    ));
+  });
+
+  /**
+   * Multi-line issue 34 paste splits the combined name and company line.
+   */
+  it("parses the issue 34 paste from a multi-line form", function () {
+    assertIssue34Example(addressParse.parseAddress(
+      "Johnny Appleseed T&T Supermarkets\njohnny@ttsupermarkets.comm\n4184759384\n26 Edward St\nToronto ON M5G 1C9\nCanada"
+    ));
+  });
+
+  /**
+   * Civic numbers, Canadian postal codes, and US ZIPs are not claimed as phone numbers.
+   */
+  it("does not eat civic numbers, postal codes, or ZIPs as phone", function () {
+    var canada = addressParse.parseAddress("26 Edward St Toronto ON M5G 1C9 Canada");
+    var us = addressParse.parseAddress("680 Folsom St San Francisco CA 94107 United States");
+    var zip4 = addressParse.parseAddress("456 Elm Ave, Austin, TX 78701-1234");
+    assert.equal(canada.phone, "");
+    assert.equal(canada.street, "26 Edward St");
+    assert.equal(canada.postalCode, "M5G 1C9");
+    assert.equal(us.phone, "");
+    assert.equal(us.street, "680 Folsom St");
+    assert.equal(us.postalCode, "94107");
+    assert.equal(zip4.phone, "");
+    assert.equal(zip4.postalCode, "78701-1234");
+  });
+
+  /**
+   * As-typed domains, including .comm and mixed-case hosts, stay exactly as pasted.
+   */
+  it("preserves as-typed email domains and mixed casing", function () {
+    var comm = addressParse.parseAddress("Johnny Appleseed\nJohnny@TTsupermarkets.COMM\n26 Edward St\nToronto ON M5G 1C9\nCanada");
+    var other = addressParse.parseAddress("Desk@Example.Local 26 Edward St Toronto ON M5G 1C9 Canada");
+    assert.equal(comm.email, "Johnny@TTsupermarkets.COMM");
+    assert.equal(other.email, "Desk@Example.Local");
+  });
+
+  /**
+   * Separated phone forms embedded in one line keep the typed punctuation.
+   */
+  it("keeps typed punctuation on an embedded separated phone", function () {
+    var parsed = addressParse.parseAddress(
+      "Johnny Appleseed T&T Supermarkets johnny@ttsupermarkets.comm 418-475-9384 26 Edward St Toronto ON M5G 1C9 Canada"
+    );
+    assert.equal(parsed.phone, "418-475-9384");
+    assert.equal(parsed.email, "johnny@ttsupermarkets.comm");
+    assert.equal(parsed.street, "26 Edward St");
+    assert.equal(parsed.postalCode, "M5G 1C9");
+  });
+
+  /**
+   * An ambiguous prefix with no company identification lands in Recipient name. Company stays empty.
+   */
+  it("files an ambiguous prefix into Recipient name and leaves Company empty", function () {
+    var parsed = addressParse.parseAddress("Night Desk 26 Edward St Toronto ON M5G 1C9 Canada");
+    assert.equal(parsed.name, "Night Desk");
+    assert.equal(parsed.company, "");
+    assert.equal(parsed.street, "26 Edward St");
+    assert.equal(parsed.city, "Toronto");
+    assert.equal(parsed.flagged, false);
+  });
+
+  /**
+   * A prefix that still holds @ after extraction is remainder, not a clean name or company filing.
+   */
+  it("flags a prefix that still contains @ instead of filing it clean", function () {
+    var parsed = addressParse.parseAddress("Johnny leftover@bad 26 Edward St Toronto ON M5G 1C9 Canada");
+    assert.equal(parsed.name, "");
+    assert.equal(parsed.company, "");
+    assert.equal(parsed.street, "26 Edward St");
+    assert.equal(parsed.remainder, "Johnny leftover@bad");
+    assert.equal(parsed.flagged, true);
+    assert.equal(addressParse.paragraphFieldAfterParse(parsed).error, true);
+  });
+
+  /**
+   * A prefix that still holds a long digit run after extraction is remainder, not a clean filing.
+   */
+  it("flags a prefix that still contains a long digit run", function () {
+    var parsed = addressParse.parseAddress("Dock 1234567 26 Edward St Toronto ON M5G 1C9 Canada");
+    assert.equal(parsed.name, "");
+    assert.equal(parsed.company, "");
+    assert.equal(parsed.street, "26 Edward St");
+    assert.match(parsed.remainder, /1234567/);
+    assert.equal(parsed.flagged, true);
   });
 });
 

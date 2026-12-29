@@ -18,10 +18,53 @@
   var UNIT_INLINE = /\b(?:(?:suite|unit|apt|apartment|ste)\b\.?\s*#?\s*|#\s*)([A-Za-z0-9-]+)\b/i;
   var UNIT_PREFIX_STREET = /^(\d+[A-Za-z]?)-(\d+[A-Za-z]?\s+.+)$/;
   var COMPANY_SUFFIX = /\b([A-Za-z]*corp|inc|incorporated|corporation|ltd|limited|llc|llp|plc|gmbh|co|company|megacorp)\b\.?/i;
+  /**
+   * Institution and trade words that positively identify a company phrase.
+   * Legal suffixes stay on COMPANY_SUFFIX. Matching is whole-word and case-insensitive.
+   */
+  var COMPANY_KEYWORDS = [
+    "museum", "museums", "gallery", "galleries",
+    "university", "universities", "college", "colleges",
+    "school", "schools", "academy", "academies",
+    "hospital", "hospitals", "clinic", "clinics",
+    "library", "libraries", "institute", "institutes",
+    "laboratory", "laboratories",
+    "supermarket", "supermarkets", "grocery", "groceries",
+    "market", "markets",
+    "restaurant", "restaurants", "cafe", "cafes", "café",
+    "bakery", "bakeries",
+    "hotel", "hotels", "motel", "motels", "inn", "inns",
+    "pharmacy", "pharmacies",
+    "store", "stores", "shop", "shops",
+    "warehouse", "warehouses", "depot", "depots",
+    "foundation", "foundations", "association", "associations",
+    "society", "societies", "council", "ministry",
+    "agency", "agencies", "authority",
+    "industries", "enterprises", "holdings",
+    "partners", "partnership", "group",
+    "services", "logistics",
+  ];
+  var COMPANY_KEYWORD = new RegExp("\\b(" + COMPANY_KEYWORDS.join("|") + ")\\b", "i");
   var PERSON_NAME = /^[A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){1,3}$/;
   var GIVEN_NAME = /^[A-Z][A-Za-z'.-]+$/;
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  /**
+   * Email-shaped substring anywhere in the paste. Domain is accepted as typed, including .comm.
+   * Commas and semicolons stay outside the match so comma-separated pastes still split.
+   */
+  var EMAIL_SUBSTRING = /[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/;
   var CITY_PHRASE = /^[\p{L}][\p{L} .'-]*$/u;
+  /**
+   * Bounded phone shapes. Bare 10-to-15 digit runs and common NANP groupings only,
+   * so civic numbers, ZIPs, and postal codes are not claimed as phones.
+   */
+  var PHONE_SUBSTRINGS = [
+    /\+\d{1,3}[\s.-]?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}/,
+    /\(\d{3}\)[\s.-]?\d{3}[\s.-]?\d{4}/,
+    /\b1[\s.-]\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/,
+    /\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/,
+    /\b\d{10,15}\b/,
+  ];
 
   var CA_PROVINCES = [
     ["NL", "Newfoundland and Labrador"],
@@ -183,11 +226,12 @@
   }
 
   /**
-   * True when the line names a company by a legal suffix, including Megacorp and other *corp names.
+   * True when the line names a company by a legal suffix or an institution/trade keyword.
+   * Includes Megacorp and other *corp names. Street-like text and long digit runs are rejected.
    */
   function looksLikeCompany(value) {
     var text = clean(value);
-    return !!text && COMPANY_SUFFIX.test(text) && !looksLikeStreet(text) && !/\d{3,}/.test(text);
+    return !!text && (COMPANY_SUFFIX.test(text) || COMPANY_KEYWORD.test(text)) && !looksLikeStreet(text) && !/\d{3,}/.test(text);
   }
 
   /**
@@ -208,9 +252,121 @@
 
   /**
    * True when the token is an email address. Casing is preserved by the caller.
+   * No TLD check: .comm and other as-typed domains are accepted.
    */
   function looksLikeEmail(value) {
     return EMAIL.test(clean(value));
+  }
+
+  /**
+   * True when text still holds an @ or a long digit run after contact extraction.
+   */
+  function hasContactResidue(value) {
+    var text = clean(value);
+    return /@/.test(text) || /\d{3,}/.test(text);
+  }
+
+  /**
+   * True when a phone match sits on non-alphanumeric boundaries so it is not part of a longer token.
+   */
+  function hasPhoneBoundaries(text, start, end) {
+    var before = start <= 0 ? "" : text.charAt(start - 1);
+    var after = end >= text.length ? "" : text.charAt(end);
+    return !/[A-Za-z0-9]/.test(before) && !/[A-Za-z0-9]/.test(after);
+  }
+
+  /**
+   * Finds the earliest bounded phone-shaped substring. Digits and punctuation stay as typed.
+   */
+  function findPhoneSubstring(text) {
+    var source = String(text || "");
+    var best = null;
+    var i;
+    var pattern;
+    var match;
+    var value;
+    for (i = 0; i < PHONE_SUBSTRINGS.length; i++) {
+      pattern = new RegExp(PHONE_SUBSTRINGS[i].source, "g");
+      match = pattern.exec(source);
+      while (match) {
+        value = match[0];
+        if (looksLikePhone(value) && hasPhoneBoundaries(source, match.index, match.index + value.length)) {
+          if (!best || match.index < best.index) {
+            best = { value: value, index: match.index };
+          }
+          break;
+        }
+        match = pattern.exec(source);
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Pulls the first email-shaped and phone-shaped substrings out of the raw paste.
+   * Runs before tokenizing so contacts embedded in a one-line address are claimed.
+   * Email is kept as typed. Phone digits and separators are kept as typed.
+   */
+  function extractEmbeddedContacts(text) {
+    var next = String(text || "");
+    var email = "";
+    var phone = "";
+    var emailMatch;
+    var phoneMatch;
+    emailMatch = next.match(EMAIL_SUBSTRING);
+    if (emailMatch) {
+      email = emailMatch[0].replace(/[.,;:]+$/, "");
+      next = next.slice(0, emailMatch.index) + " " + next.slice(emailMatch.index + emailMatch[0].length);
+    }
+    phoneMatch = findPhoneSubstring(next);
+    if (phoneMatch) {
+      phone = phoneMatch.value;
+      next = next.slice(0, phoneMatch.index) + " " + next.slice(phoneMatch.index + phone.length);
+    }
+    return { text: next, email: email, phone: phone };
+  }
+
+  /**
+   * Records prefix text that must stay remainder instead of a clean name or company filing.
+   */
+  function stashPrefixLeftover(result, text) {
+    var leftover = clean(text);
+    if (!leftover) {
+      return;
+    }
+    if (!result._prefixLeftovers) {
+      result._prefixLeftovers = [];
+    }
+    result._prefixLeftovers.push(leftover);
+  }
+
+  /**
+   * Splits "<person name> <company phrase>" when the right-hand side is a positive company.
+   * Tries a two-to-four-word person name first, shortest match, then a single given name.
+   * The company phrase must be at least two words so "Acme Corp" is not split into name Acme and company Corp.
+   */
+  function splitPersonAndCompany(value) {
+    var words = clean(value).split(" ").filter(Boolean);
+    var lengths = [2, 3, 4, 1];
+    var i;
+    var len;
+    var left;
+    var right;
+    for (i = 0; i < lengths.length; i++) {
+      len = lengths[i];
+      if (words.length <= len) {
+        continue;
+      }
+      left = words.slice(0, len).join(" ");
+      right = words.slice(len).join(" ");
+      if (right.split(" ").filter(Boolean).length < 2 || !looksLikeCompany(right) || hasContactResidue(right)) {
+        continue;
+      }
+      if (len === 1 ? looksLikeGivenName(left) : looksLikePersonName(left)) {
+        return { name: left, company: right };
+      }
+    }
+    return null;
   }
 
   /**
@@ -507,25 +663,43 @@
   }
 
   /**
-   * Writes a one-line prefix into company or name.
-   * Person-looking prefixes go to name. Other prefixes, including Example 1, go to company.
+   * Writes a one-line prefix into name and/or company.
+   * Person-plus-company phrases split at the boundary. Positive company identification fills Company.
+   * Ambiguous prefixes go to Recipient name, never Company. Residue with @ or a long digit run is flagged.
    */
   function assignPrefix(prefix, result) {
     var text = clean(prefix);
+    var split;
     if (!text) {
+      return;
+    }
+    if (hasContactResidue(text)) {
+      stashPrefixLeftover(result, text);
+      return;
+    }
+    split = splitPersonAndCompany(text);
+    if (split) {
+      if (!result.name) {
+        result.name = split.name;
+      } else if (result.name !== split.name) {
+        stashPrefixLeftover(result, split.name);
+      }
+      if (!result.company) {
+        result.company = split.company;
+      } else if (result.company !== split.company) {
+        stashPrefixLeftover(result, split.company);
+      }
       return;
     }
     if (!result.company && looksLikeCompany(text)) {
       result.company = text;
       return;
     }
-    if (!result.name && (looksLikePersonName(text) || looksLikeGivenName(text))) {
+    if (!result.name) {
       result.name = text;
       return;
     }
-    if (!result.company) {
-      result.company = text;
-    }
+    stashPrefixLeftover(result, text);
   }
 
   /**
@@ -604,7 +778,8 @@
   }
 
   /**
-   * Pulls email and phone tokens out of the paragraph, wherever they sit.
+   * Pulls remaining whole-token email and phone values after substring extraction.
+   * Contact lines may still sit on their own line or comma part.
    */
   function takeContacts(tokens, result) {
     return tokens.filter(function (token) {
@@ -618,6 +793,21 @@
       }
       return true;
     });
+  }
+
+  /**
+   * Moves a filed name or company that still holds @ or a long digit run into remainder.
+   */
+  function flagFiledContactResidue(result, unused) {
+    if (result.name && hasContactResidue(result.name)) {
+      unused.push(result.name);
+      result.name = "";
+    }
+    if (result.company && hasContactResidue(result.company)) {
+      unused.push(result.company);
+      result.company = "";
+    }
+    return unused;
   }
 
   /**
@@ -666,12 +856,13 @@
   /**
    * Parses a pasted or typed address paragraph into structured fields.
    * Ambiguous tokens stay in remainder. Absent country leaves country blank.
-   * Contact lines, one-line locality tails, and company prefixes are claimed before leftover flagging.
+   * Embedded contacts, one-line locality tails, and company prefixes are claimed before leftover flagging.
    */
   function parseAddress(text, options) {
     var result = emptyResult();
     var raw = String(text || "");
     var extraCountries = options && options.countries;
+    var extracted;
     var tokens;
     var unused = [];
     var i;
@@ -683,13 +874,24 @@
     if (!clean(raw)) {
       return result;
     }
-    tokens = tokenize(raw);
+
+    /**
+     * Email and phone substrings are claimed from the raw paste before lines and commas are split.
+     */
+    extracted = extractEmbeddedContacts(raw);
+    if (extracted.email) {
+      result.email = extracted.email;
+    }
+    if (extracted.phone) {
+      result.phone = extracted.phone;
+    }
+    tokens = tokenize(extracted.text);
     if (!tokens.length) {
       return result;
     }
 
     /**
-     * Email and phone lines may sit before or after the address block.
+     * Remaining whole-token email and phone lines may sit before or after the address block.
      */
     tokens = takeContacts(tokens, result);
 
@@ -839,11 +1041,41 @@
       }
     }
     unused = tokens.concat(afterLocality);
+    if (result._prefixLeftovers && result._prefixLeftovers.length) {
+      unused = result._prefixLeftovers.concat(unused);
+    }
+    delete result._prefixLeftovers;
 
+    /**
+     * A leftover line that is "<person name> <company phrase>" splits before the whole line is filed as company.
+     * Residue with @ or a long digit run is never filed clean into name or company.
+     */
+    unused = unused.filter(function (item) {
+      var splitPerson;
+      if (hasContactResidue(item)) {
+        return true;
+      }
+      splitPerson = splitPersonAndCompany(item);
+      if (splitPerson) {
+        if (!result.name) {
+          result.name = splitPerson.name;
+        }
+        if (!result.company) {
+          result.company = splitPerson.company;
+        }
+        if (result.name === splitPerson.name && result.company === splitPerson.company) {
+          return false;
+        }
+      }
+      return true;
+    });
     /**
      * Leading unused lines may be a company or a personal name. Ambiguous leftovers stay unused.
      */
     unused = unused.filter(function (item) {
+      if (hasContactResidue(item)) {
+        return true;
+      }
       if (!result.company && looksLikeCompany(item)) {
         result.company = item;
         return false;
@@ -851,6 +1083,9 @@
       return true;
     });
     unused = unused.filter(function (item) {
+      if (hasContactResidue(item)) {
+        return true;
+      }
       if (!result.name && looksLikePersonName(item)) {
         result.name = item;
         return false;
@@ -861,6 +1096,9 @@
      * A single given name is a valid recipient when a company line is also present.
      */
     unused = unused.filter(function (item) {
+      if (hasContactResidue(item)) {
+        return true;
+      }
       if (!result.name && result.company && looksLikeGivenName(item)) {
         result.name = item;
         return false;
@@ -885,6 +1123,8 @@
       unused.unshift(result.street);
       result.street = "";
     }
+
+    unused = flagFiledContactResidue(result, unused);
 
     result.remainder = unused.map(clean).filter(Boolean).join("\n");
     result.flagged = !!result.remainder;
