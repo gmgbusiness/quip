@@ -45,11 +45,22 @@
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   font-family: "Fraunces Quip", "Fraunces", serif;
   font-size: 28px;
   font-weight: 600;
   line-height: 1;
   color: var(--md-sys-color-on-surface);
+  text-decoration: none;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
   flex-shrink: 0;
 }
 
@@ -97,6 +108,7 @@
   color: var(--md-sys-color-on-secondary-container);
 }
 
+.brand:focus-visible,
 .bar-text:focus-visible,
 .nav-item:focus-visible,
 .segmented button:focus-visible,

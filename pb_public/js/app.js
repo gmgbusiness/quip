@@ -3184,13 +3184,26 @@ function bindUi() {
     loadApiLog();
   }
   /**
-   * Returns to Get a rate from compact navigation.
+   * Returns to Get a rate from compact navigation or the app-bar Get a rate action.
+   * Preserves the in-progress quote form and does not reset the shipment.
    */
   function openRate() {
     showScreen("rate");
   }
+  /**
+   * Returns to Get a rate from the logotype. On Get a rate itself this is a no-op
+   * that keeps form state and scroll position.
+   */
+  function openRateFromBrand() {
+    if (state.screen === "rate") {
+      return;
+    }
+    openRate();
+  }
   document.getElementById("open-settings").addEventListener("click", openSettings);
   document.getElementById("open-log").addEventListener("click", openLog);
+  document.getElementById("open-rate").addEventListener("click", openRate);
+  document.getElementById("brand-home").addEventListener("click", openRateFromBrand);
   document.getElementById("nav-settings").addEventListener("click", openSettings);
   document.getElementById("nav-log").addEventListener("click", openLog);
   document.getElementById("nav-rate").addEventListener("click", openRate);
