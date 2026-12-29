@@ -1,6 +1,8 @@
 /**
  * Requires a signed-in user who has completed dummy 2FA.
  * PocketBase isolates each handler, so this lives in a required module.
+ * TEMPORARY (issue 18): handlers comment out calls to this function until login returns.
+ * Keep the function so restoring login is an uncomment, not a rewrite.
  */
 function requireVerified(e) {
   if (!e.auth) {

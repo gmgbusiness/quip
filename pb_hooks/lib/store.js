@@ -1,5 +1,6 @@
 var keys = require("./keys.js");
 var logline = require("./logline.js");
+var fixtures = require("./fixtures.js");
 
 /**
  * Loads the singleton settings record.
@@ -153,18 +154,20 @@ function logEnvironment(env, fixtures) {
 
 /**
  * Returns public settings with masked keys. Secrets never leave this helper in full.
+ * fixtures follows the same predicate as Freightcom calls, including a stored faketoken.
  */
 function publicSettings(app) {
   var record = settingsRecord(app);
+  var freightcomApiKey = keys.readSecret(record, "freightcomApiKey");
   return {
     environment: record.get("environment") || "test",
     defaultAddress: record.get("defaultAddress") || "",
     defaultBox: safeDefaultBox(record.get("defaultBox")),
-    freightcomApiKey: keys.maskKey(keys.readSecret(record, "freightcomApiKey")),
+    freightcomApiKey: keys.maskKey(freightcomApiKey),
     googlePlacesKey: keys.maskKey(keys.readSecret(record, "googlePlacesKey")),
-    freightcomReady: !!keys.readSecret(record, "freightcomApiKey"),
+    freightcomReady: !!freightcomApiKey,
     placesReady: !!keys.readSecret(record, "googlePlacesKey"),
-    fixtures: String($os.getenv("QUIP_FREIGHTCOM_FIXTURES") || "") === "1",
+    fixtures: fixtures.fixturesEnabled(freightcomApiKey),
   };
 }
 

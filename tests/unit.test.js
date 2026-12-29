@@ -7,6 +7,7 @@ const mapper = require("../pb_hooks/lib/freightcom-map.js");
 const logline = require("../pb_hooks/lib/logline.js");
 const store = require("../pb_hooks/lib/store.js");
 const freightcom = require("../pb_hooks/lib/freightcom.js");
+const fixtures = require("../pb_hooks/lib/fixtures.js");
 const places = require("../pb_hooks/lib/places.js");
 const apilog = require("../pb_hooks/lib/apilog.js");
 const addressParse = require("../pb_public/js/address-parse.js");
@@ -913,5 +914,310 @@ describe("paragraph address parse", function () {
     assert.equal(blurred.city, "Ottawa");
     assert.equal(blurred.street, "123 Main St");
     assert.equal(blurred.postalCode, "M5J 2L6");
+  });
+});
+
+/**
+ * Sample domestic quote used by fixture and live-call unit tests.
+ */
+function sampleQuote(overrides) {
+  var quote = {
+    from: {
+      label: "Warehouse",
+      name: "Shipper",
+      street: "100 Rue Example",
+      city: "Montreal",
+      province: "QC",
+      postalCode: "H2Y2M4",
+      country: "CA",
+      email: "shipper@quip.local",
+    },
+    to: {
+      name: "Recipient",
+      street: "417 Rue Saint-Pierre",
+      city: "Montreal",
+      province: "QC",
+      postalCode: "H2Y2M4",
+      country: "CA",
+      email: "recv@example.com",
+    },
+    boxes: [{ weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25, quantity: 1 }],
+    service: "parcel",
+  };
+  return Object.assign(quote, overrides || {});
+}
+
+/**
+ * Installs a $http.send stub that fails the test if a live Freightcom call is attempted.
+ */
+function forbidNetwork() {
+  global.$http = {
+    send: function () {
+      throw new Error("live Freightcom network call");
+    },
+  };
+}
+
+/**
+ * Records live $http.send calls and returns a successful Freightcom-shaped body.
+ */
+function recordNetwork(calls) {
+  global.$http = {
+    send: function (req) {
+      calls.push(req);
+      return {
+        statusCode: 200,
+        json: { request_id: "live-rate-1", id: "live-ship-1", payment_methods: [] },
+        body: "{}",
+      };
+    },
+  };
+}
+
+/**
+ * faketoken matching is exact after trim, and case-sensitive.
+ */
+describe("isFakeToken", function () {
+  /**
+   * The exact stored value faketoken turns fixture mode on.
+   */
+  it("accepts the exact faketoken value", function () {
+    assert.equal(fixtures.isFakeToken("faketoken"), true);
+  });
+  /**
+   * Surrounding whitespace is trimmed before the exact match.
+   */
+  it("trims surrounding whitespace", function () {
+    assert.equal(fixtures.isFakeToken("  faketoken  "), true);
+    assert.equal(fixtures.isFakeToken("\tfaketoken\n"), true);
+  });
+  /**
+   * Different case is rejected because the match is case-sensitive.
+   */
+  it("rejects a different case", function () {
+    assert.equal(fixtures.isFakeToken("FakeToken"), false);
+    assert.equal(fixtures.isFakeToken("FAKETOKEN"), false);
+  });
+  /**
+   * Empty and other keys are not the fake testing token.
+   */
+  it("rejects empty and other keys", function () {
+    assert.equal(fixtures.isFakeToken(""), false);
+    assert.equal(fixtures.isFakeToken(null), false);
+    assert.equal(fixtures.isFakeToken("real-key"), false);
+    assert.equal(fixtures.isFakeToken("faketoken-extra"), false);
+  });
+});
+
+/**
+ * Fixture rates are five distinct Freightcom-shaped services.
+ */
+describe("fixture rate payload", function () {
+  /**
+   * Completes a fixture rate poll and returns the done payload.
+   */
+  function completedFixtureRates() {
+    var started = fixtures.startRate(sampleQuote());
+    fixtures.pollRate(started.request_id);
+    return fixtures.pollRate(started.request_id);
+  }
+
+  /**
+   * The fixture quote returns five rates.
+   */
+  it("returns five rates", function () {
+    var payload = completedFixtureRates();
+    assert.equal(payload.rates.length, 5);
+  });
+  /**
+   * Each fixture rate has a distinct service_id.
+   */
+  it("uses distinct service ids", function () {
+    var ids = completedFixtureRates().rates.map(function (rate) {
+      return rate.service_id;
+    });
+    assert.equal(new Set(ids).size, 5);
+  });
+  /**
+   * Each rate carries the Freightcom shape fields Quip already maps.
+   */
+  it("includes Freightcom shape fields", function () {
+    completedFixtureRates().rates.forEach(function (rate) {
+      assert.equal(typeof rate.service_id, "string");
+      assert.equal(typeof rate.service_name, "string");
+      assert.equal(typeof rate.carrier_name, "string");
+      assert.equal(typeof rate.transit_time_days, "number");
+      assert.ok(rate.total);
+      assert.equal(typeof rate.total.value, "string");
+      assert.equal(rate.total.currency, "CAD");
+    });
+  });
+  /**
+   * Totals stay integer cent strings, not dollar amounts.
+   */
+  it("keeps totals as cent strings", function () {
+    completedFixtureRates().rates.forEach(function (rate) {
+      assert.match(rate.total.value, /^[0-9]+$/);
+    });
+  });
+  /**
+   * Transit days, names, carriers, and totals are all distinct across the five rates.
+   */
+  it("keeps transit days and the other rate fields distinct", function () {
+    var rates = completedFixtureRates().rates;
+    function unique(field) {
+      return new Set(rates.map(function (rate) {
+        return field(rate);
+      })).size;
+    }
+    assert.equal(unique(function (rate) { return rate.service_name; }), 5);
+    assert.equal(unique(function (rate) { return rate.carrier_name; }), 5);
+    assert.equal(unique(function (rate) { return rate.transit_time_days; }), 5);
+    assert.equal(unique(function (rate) { return rate.total.value; }), 5);
+  });
+});
+
+/**
+ * Fake mode uses fixtures for every Freightcom operation and never calls the network.
+ */
+describe("fake mode Freightcom branches", function () {
+  /**
+   * Each case starts from a clean diagnostic log and a network stub that must not run.
+   */
+  function beforeFake() {
+    apilog.resetForTests();
+    forbidNetwork();
+    delete process.env.QUIP_FREIGHTCOM_FIXTURES;
+    freightcom.setLoginTemporarilyDisabledForTests(true);
+  }
+
+  /**
+   * faketoken rate start and poll stay on fixtures in the production environment too.
+   */
+  it("starts and polls fixture rates with faketoken and no network call", function () {
+    beforeFake();
+    var started = freightcom.startRate("production", "faketoken", sampleQuote());
+    assert.equal(started.fixture, true);
+    var first = freightcom.pollRate("production", " faketoken ", started.request_id);
+    assert.equal(first.status.done, false);
+    var done = freightcom.pollRate("test", "faketoken", started.request_id);
+    assert.equal(done.status.done, true);
+    assert.equal(done.rates.length, 5);
+    assert.equal(done.fixture, true);
+    var entries = apilog.readEntries();
+    assert.ok(entries.length >= 2);
+    entries.forEach(function (entry) {
+      assert.equal(entry.env, "fixture");
+    });
+  });
+
+  /**
+   * Payment methods, shipment start, and shipment poll stay on fixtures with faketoken.
+   */
+  it("books with fixture payment methods, shipment start, and poll", function () {
+    beforeFake();
+    var methods = freightcom.paymentMethods("test", "faketoken");
+    assert.equal(methods[0].id, "fixture-card");
+    var quote = sampleQuote({
+      boxes: [
+        { weightKg: 4.5, lengthCm: 40, widthCm: 30, heightCm: 25, quantity: 1 },
+        { weightKg: 2, lengthCm: 20, widthCm: 20, heightCm: 20, quantity: 1 },
+      ],
+    });
+    var started = freightcom.startShipment("production", "faketoken", quote, {
+      paymentMethodId: "fixture-card",
+      pickup: "drop",
+      attemptId: "unit-book-1",
+    }, { serviceId: "purolator.ground", name: "Purolator Ground", price: "18.42" });
+    assert.equal(started.fixture, true);
+    var pending = freightcom.pollShipment("production", "faketoken", started.id);
+    assert.equal(pending.status, "pending");
+    var booked = freightcom.pollShipment("test", "faketoken", started.id);
+    assert.equal(booked.status, "booked");
+    assert.equal(booked.documents.labels.length, 2);
+  });
+
+  /**
+   * QUIP_FREIGHTCOM_FIXTURES=1 still produces five fixture rates when no key is stored.
+   */
+  it("uses fixtures when the environment flag is on and no key is stored", function () {
+    beforeFake();
+    process.env.QUIP_FREIGHTCOM_FIXTURES = "1";
+    try {
+      assert.equal(fixtures.fixturesEnabled(""), true);
+      var started = freightcom.startRate("test", "", sampleQuote());
+      freightcom.pollRate("test", "", started.request_id);
+      var done = freightcom.pollRate("test", "", started.request_id);
+      assert.equal(done.rates.length, 5);
+    } finally {
+      delete process.env.QUIP_FREIGHTCOM_FIXTURES;
+    }
+  });
+
+  /**
+   * When login is restored, a non-fake key takes the live path.
+   */
+  it("uses the live path for a non-fake key when login is restored", function () {
+    beforeFake();
+    freightcom.setLoginTemporarilyDisabledForTests(false);
+    var calls = [];
+    recordNetwork(calls);
+    try {
+      var started = freightcom.startRate("test", "real-live-key", sampleQuote());
+      assert.equal(started.fixture, false);
+      assert.equal(started.request_id, "live-rate-1");
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].headers.Authorization, "real-live-key");
+      freightcom.pollRate("test", "real-live-key", "live-rate-1");
+      freightcom.paymentMethods("test", "real-live-key");
+      freightcom.startShipment("test", "real-live-key", sampleQuote(), {
+        paymentMethodId: "pay",
+        pickup: "drop",
+        attemptId: "live-book-1",
+      }, { serviceId: "svc", name: "Svc", price: "10.00" });
+      freightcom.pollShipment("test", "real-live-key", "live-ship-1");
+      assert.equal(calls.length, 5);
+      calls.forEach(function (call) {
+        assert.equal(call.headers.Authorization, "real-live-key");
+        assert.equal(String(call.url).indexOf("faketoken"), -1);
+      });
+    } finally {
+      freightcom.setLoginTemporarilyDisabledForTests(true);
+    }
+  });
+});
+
+/**
+ * While login is commented out, a real Freightcom key cannot send.
+ */
+describe("live-call block while login is off", function () {
+  /**
+   * A non-fake key errors before $http.send while login is off.
+   */
+  it("errors before any send when a non-fake key is stored", function () {
+    apilog.resetForTests();
+    delete process.env.QUIP_FREIGHTCOM_FIXTURES;
+    freightcom.setLoginTemporarilyDisabledForTests(true);
+    var calls = [];
+    recordNetwork(calls);
+    assert.throws(function () {
+      freightcom.requireFreightcomReady("real-live-key");
+    }, /Live Freightcom calls are disabled until login returns/);
+    assert.throws(function () {
+      freightcom.startRate("test", "real-live-key", sampleQuote());
+    }, /Live Freightcom calls are disabled until login returns/);
+    assert.throws(function () {
+      freightcom.pollRate("production", "real-live-key", "rate-1");
+    }, /Live Freightcom calls are disabled until login returns/);
+    assert.throws(function () {
+      freightcom.paymentMethods("test", "real-live-key");
+    }, /Live Freightcom calls are disabled until login returns/);
+    assert.throws(function () {
+      freightcom.startShipment("test", "real-live-key", sampleQuote(), { pickup: "drop" }, { serviceId: "svc" });
+    }, /Live Freightcom calls are disabled until login returns/);
+    assert.throws(function () {
+      freightcom.pollShipment("test", "real-live-key", "ship-1");
+    }, /Live Freightcom calls are disabled until login returns/);
+    assert.equal(calls.length, 0);
   });
 });

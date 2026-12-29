@@ -1,8 +1,11 @@
 /// <reference path="../pb_data/types.d.ts" />
 
-/**
+/*
+ * TEMPORARY (issue 18): login is commented out so Quip can be tested without sign-in.
+ * Restore by uncommenting this block. Do not delete it.
+ *
  * Marks the password session unusable until dummy 2FA succeeds.
- */
+ *
 onRecordAuthRequest((e) => {
   if (e.authMethod === "password" && e.record) {
     e.record.set("twoFactorVerified", false);
@@ -11,10 +14,14 @@ onRecordAuthRequest((e) => {
   }
   e.next();
 }, "users");
-
-/**
- * Blocks collection APIs for a password session that has not finished 2FA.
  */
+
+/*
+ * TEMPORARY (issue 18): login is commented out so Quip can be tested without sign-in.
+ * Restore by uncommenting this block. Do not delete it.
+ *
+ * Blocks collection APIs for a password session that has not finished 2FA.
+ *
 routerUse((e) => {
   var path = "";
   try {
@@ -33,10 +40,14 @@ routerUse((e) => {
   }
   return e.next();
 });
-
-/**
- * Session probe used by the SPA after password login.
  */
+
+/*
+ * TEMPORARY (issue 18): login is commented out so Quip can be tested without sign-in.
+ * Restore by uncommenting this block. Do not delete it.
+ *
+ * Session probe used by the SPA after password login.
+ *
 routerAdd("GET", "/api/quip/session", (e) => {
   if (!e.auth) {
     return e.json(200, { authenticated: false, twoFactorVerified: false });
@@ -49,10 +60,14 @@ routerAdd("GET", "/api/quip/session", (e) => {
     email: record.get("email"),
   });
 });
-
-/**
- * Dummy 2FA verify. Any six digits proceed. Replace verifyTwoFactor for TOTP.
  */
+
+/*
+ * TEMPORARY (issue 18): login is commented out so Quip can be tested without sign-in.
+ * Restore by uncommenting this block. Do not delete it.
+ *
+ * Dummy 2FA verify. Any six digits proceed. Replace verifyTwoFactor for TOTP.
+ *
 routerAdd("POST", "/api/quip/2fa/verify", (e) => {
   if (!e.auth) {
     throw new UnauthorizedError("Sign in required");
@@ -69,10 +84,14 @@ routerAdd("POST", "/api/quip/2fa/verify", (e) => {
   e.app.save(record);
   return e.json(200, { ok: true, twoFactorVerified: true });
 }, $apis.requireAuth("users"));
-
-/**
- * Clears the second-factor flag on logout.
  */
+
+/*
+ * TEMPORARY (issue 18): login is commented out so Quip can be tested without sign-in.
+ * Restore by uncommenting this block. Do not delete it.
+ *
+ * Clears the second-factor flag on logout.
+ *
 routerAdd("POST", "/api/quip/logout", (e) => {
   if (e.auth) {
     var record = e.app.findRecordById("users", e.auth.id);
@@ -82,23 +101,28 @@ routerAdd("POST", "/api/quip/logout", (e) => {
   }
   return e.json(200, { ok: true });
 });
+ */
 
 /**
  * Returns masked settings for the Settings screen.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("GET", "/api/quip/settings", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   return e.json(200, store.publicSettings(e.app));
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Saves environment, default box, and optional replacement keys.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("POST", "/api/quip/settings", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var body = http.readBody(e);
   var record = store.settingsRecord(e.app);
@@ -129,44 +153,52 @@ routerAdd("POST", "/api/quip/settings", (e) => {
   }
   e.app.save(record);
   return e.json(200, store.publicSettings(e.app));
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Lists ship-from addresses.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("GET", "/api/quip/addresses", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   return e.json(200, { items: store.listAddresses(e.app) });
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Creates a ship-from address.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("POST", "/api/quip/addresses", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   return e.json(200, store.saveAddress(e.app, http.readBody(e)));
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Updates a ship-from address.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("PATCH", "/api/quip/addresses/{id}", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   return e.json(200, store.saveAddress(e.app, http.readBody(e), e.request.pathValue("id")));
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Places autocomplete proxy. Key stays on the server.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("POST", "/api/quip/places/autocomplete", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var places = require(__hooks + "/lib/places.js");
   var apilog = require(__hooks + "/lib/apilog.js");
@@ -191,14 +223,16 @@ routerAdd("POST", "/api/quip/places/autocomplete", (e) => {
     });
   }
   return e.json(200, { degraded: false, predictions: result.predictions || [] });
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Places details proxy. Key stays on the server.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("POST", "/api/quip/places/details", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var places = require(__hooks + "/lib/places.js");
   var key = store.placesKey(e.app);
@@ -222,19 +256,24 @@ routerAdd("POST", "/api/quip/places/details", (e) => {
     });
   }
   return e.json(200, result);
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Starts a Freightcom rate request, or returns the missing-key degrade.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
+ * Live Freightcom calls stay blocked until login returns.
  */
 routerAdd("POST", "/api/quip/rates", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var freightcom = require(__hooks + "/lib/freightcom.js");
   var key = store.freightcomKey(e.app);
-  if (!key) {
-    throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
+  try {
+    freightcom.requireFreightcomReady(key);
+  } catch (readyErr) {
+    throw new BadRequestError(readyErr.message);
   }
   var quote = http.readBody(e);
   var mapper = freightcom.mapper;
@@ -251,19 +290,23 @@ routerAdd("POST", "/api/quip/rates", (e) => {
   }
   store.rememberQuote(started.request_id, quote);
   return e.json(202, started);
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Polls a rate request. When done, appends a QUOTE log line.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("GET", "/api/quip/rates/{id}", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var freightcom = require(__hooks + "/lib/freightcom.js");
   var key = store.freightcomKey(e.app);
-  if (!key) {
-    throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
+  try {
+    freightcom.requireFreightcomReady(key);
+  } catch (readyErr) {
+    throw new BadRequestError(readyErr.message);
   }
   var apilog = require(__hooks + "/lib/apilog.js");
   apilog.begin(apilog.contextFromApp(e.app, e.request.pathValue("id")));
@@ -279,7 +322,7 @@ routerAdd("GET", "/api/quip/rates/{id}", (e) => {
     var fields = store.quoteLogFields(
       e.request.pathValue("id"),
       rates[0],
-      store.logEnvironment(store.environment(e.app), require(__hooks + "/lib/fixtures.js").fixturesEnabled())
+      store.logEnvironment(store.environment(e.app), require(__hooks + "/lib/fixtures.js").fixturesEnabled(key))
     );
     if (fields) {
       var wrote = apilog.safeBusinessAppend(function () {
@@ -296,19 +339,23 @@ routerAdd("GET", "/api/quip/rates/{id}", (e) => {
     fixture: !!payload.fixture,
     rates: rates,
   });
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Lists payment methods on file. The UI never collects card details.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("GET", "/api/quip/payment-methods", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var freightcom = require(__hooks + "/lib/freightcom.js");
   var key = store.freightcomKey(e.app);
-  if (!key) {
-    throw new BadRequestError("Freightcom key is not set. Add it in Settings to get rates.");
+  try {
+    freightcom.requireFreightcomReady(key);
+  } catch (readyErr) {
+    throw new BadRequestError(readyErr.message);
   }
   var apilog = require(__hooks + "/lib/apilog.js");
   apilog.begin(apilog.contextFromApp(e.app, ""));
@@ -317,19 +364,23 @@ routerAdd("GET", "/api/quip/payment-methods", (e) => {
   } finally {
     apilog.end();
   }
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Submits a booking. Long-running Freightcom work is polled by the client.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("POST", "/api/quip/book", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var freightcom = require(__hooks + "/lib/freightcom.js");
   var key = store.freightcomKey(e.app);
-  if (!key) {
-    throw new BadRequestError("Freightcom key is not set. Add it in Settings to book.");
+  try {
+    freightcom.requireFreightcomReady(key);
+  } catch (readyErr) {
+    throw new BadRequestError(readyErr.message);
   }
   var body = http.readBody(e);
   if (!freightcom.mapper.internationalEmailsReady(body.quote || {})) {
@@ -362,7 +413,7 @@ routerAdd("POST", "/api/quip/book", (e) => {
   if (started.error) {
     throw new BadRequestError(started.message || "Booking failed");
   }
-  var fixturesOn = require(__hooks + "/lib/fixtures.js").fixturesEnabled();
+  var fixturesOn = require(__hooks + "/lib/fixtures.js").fixturesEnabled(key);
   var collection = e.app.findCollectionByNameOrId("shipments");
   var record = new Record(collection);
   record.set("freightcomId", started.id);
@@ -374,14 +425,16 @@ routerAdd("POST", "/api/quip/book", (e) => {
   record.set("payload", body);
   e.app.save(record);
   return e.json(202, { id: record.id, freightcomId: started.id, status: "submitted", fixture: !!started.fixture });
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Polls booking status until labels are ready, then stores PDF documents.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var store = require(__hooks + "/lib/store.js");
   var freightcom = require(__hooks + "/lib/freightcom.js");
   var record = e.app.findRecordById("shipments", e.request.pathValue("id"));
@@ -389,6 +442,11 @@ routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
     return e.json(200, http.shipmentPublic(record));
   }
   var key = store.freightcomKey(e.app);
+  try {
+    freightcom.requireFreightcomReady(key);
+  } catch (readyErr) {
+    throw new BadRequestError(readyErr.message);
+  }
   var apilog = require(__hooks + "/lib/apilog.js");
   apilog.begin(apilog.contextFromApp(e.app, record.get("freightcomId")));
   var payload;
@@ -438,14 +496,16 @@ routerAdd("GET", "/api/quip/shipments/{id}", (e) => {
     });
   });
   return e.json(200, http.shipmentPublic(record));
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
  * Serves a stored label, BOL, or customs PDF for browser preview and print.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("GET", "/api/quip/shipments/{id}/documents/{kind}", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var record = e.app.findRecordById("shipments", e.request.pathValue("id"));
   var documents = http.parseJsonField(record.get("documents"));
   var kind = e.request.pathValue("kind");
@@ -464,14 +524,16 @@ routerAdd("GET", "/api/quip/shipments/{id}/documents/{kind}", (e) => {
   e.response.header().set("Content-Type", "application/pdf");
   e.response.header().set("Content-Disposition", "inline; filename=\"" + (file.name || kind + ".pdf") + "\"");
   return e.blob(200, "application/pdf", bytes);
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
- * Lists diagnostic API log entries newest first. Same login gate as Settings.
+ * Lists diagnostic API log entries newest first.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("GET", "/api/quip/api-log", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var apilog = require(__hooks + "/lib/apilog.js");
   var kind = "";
   try {
@@ -486,14 +548,16 @@ routerAdd("GET", "/api/quip/api-log", (e) => {
     items: apilog.listEntries(e.app, kind),
     retention: { maxEntries: apilog.MAX_ENTRIES, maxBytes: apilog.MAX_BYTES },
   });
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
 
 /**
- * Downloads the raw diagnostic JSONL log. Same login gate as Settings.
+ * Downloads the raw diagnostic JSONL log.
+ * TEMPORARY (issue 18): requireAuth and requireVerified are commented out until login returns.
  */
 routerAdd("GET", "/api/quip/api-log/download", (e) => {
   var http = require(__hooks + "/lib/http.js");
-  http.requireVerified(e);
+  // TEMPORARY (issue 18): login is commented out. Restore: http.requireVerified(e);
+  // http.requireVerified(e);
   var apilog = require(__hooks + "/lib/apilog.js");
   var text = apilog.readRaw(e.app);
   var bytes = [];
@@ -504,4 +568,4 @@ routerAdd("GET", "/api/quip/api-log/download", (e) => {
   e.response.header().set("Content-Type", "application/x-ndjson");
   e.response.header().set("Content-Disposition", "attachment; filename=\"quip-api-log.jsonl\"");
   return e.blob(200, "application/x-ndjson", bytes);
-}, $apis.requireAuth("users"));
+} /*, $apis.requireAuth("users") */);
