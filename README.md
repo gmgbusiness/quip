@@ -21,7 +21,7 @@ docker run --rm -p 8090:8090 -v quip-data:/pb_data -e QUIP_FREIGHTCOM_FIXTURES=1
 
 The container stores PocketBase data in `/pb_data` (`--dir=/pb_data`). Mount the volume at that exact path. A volume mounted elsewhere loses data on redeploy.
 
-Open `http://127.0.0.1:8090`. Temporary testing: the app opens on Get a rate with sign-in commented out. Restore login before any production key or public use. While login is off, a real Freightcom key cannot make live calls.
+Open `http://127.0.0.1:8090`. Temporary testing: the app opens on New shipment with sign-in commented out. Restore login before any production key or public use. While login is off, a real Freightcom key cannot make live calls.
 
 ## Deploy
 
@@ -41,7 +41,7 @@ Restrict the Google Places key by server IP address and Places APIs. Do not use 
 
 ## API log
 
-The API log records every outbound Freightcom and Places call: timestamp, environment, endpoint, redacted request, response status and body, elapsed time, and transport errors. Open it from Settings under Diagnostics. Download the raw JSONL file from that view. The existing `log.txt` QUOTE/BOOKED history is unchanged. Temporary testing: login is commented out, so anyone who can reach the app URL can open the log.
+The API log records every outbound Freightcom and Places call: timestamp, environment, endpoint, redacted request, response status and body, elapsed time, and transport errors. Open it from Settings under Diagnostics. The log stays locked until the PocketBase users password is entered. Download the raw JSONL file from that view. The existing `log.txt` QUOTE/BOOKED history is unchanged. Temporary testing: app login is commented out; the log gate is separate and does not restore sign-in.
 
 Retention is capped at 500 entries or 2 MB, whichever binds first. Oldest entries are dropped so the volume cannot grow without limit. Diagnostic logging is retried and never fails a rate, book, or poll.
 
@@ -57,7 +57,7 @@ npm test
 npm run test:integration
 ```
 
-Integration tests expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`). Temporary testing: login is commented out, so they call `/api/quip/*` without a session.
+Integration tests expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`). Temporary testing: login is commented out, so they call `/api/quip/*` without an app session. Log reads need `QUIP_TEST_ADMIN_EMAIL`, `QUIP_TEST_ADMIN_PASSWORD`, and `QUIP_TEST_USER_PASSWORD` so the suite can create a users record and unlock the log.
 
 ## Material 3
 

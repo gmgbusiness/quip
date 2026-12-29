@@ -39,6 +39,7 @@ var state = {
   logKind: "",
   logEntries: [],
   logOpenId: "",
+  logUnlocked: false,
   settingsScrollY: 0,
   restoreSettingsView: false,
   destParse: { applied: false, handEdited: {}, applying: false },
@@ -267,6 +268,26 @@ function showError(id, message) {
  */
 function boxApi() {
   return window.QuipBoxes || {
+    /**
+     * Fallback fresh box: measurements 0, Quantity 1.
+     */
+    emptyBox: function () {
+      return { weightKg: 0, lengthCm: 0, widthCm: 0, heightCm: 0, quantity: 1 };
+    },
+    /**
+     * Fallback measurement check: zero and blank values fail.
+     */
+    measurementError: function (value) {
+      var number = Number(value);
+      return !isFinite(number) || number <= 0 ? "Enter a measurement greater than zero." : "";
+    },
+    /**
+     * Fallback quantity check: values below 1 fail.
+     */
+    quantityError: function (value) {
+      var quantity = parseInt(value, 10);
+      return !quantity || quantity < 1 ? "Enter a quantity of at least 1." : "";
+    },
     /**
      * Fallback visible label when boxes.js is missing.
      */
@@ -524,6 +545,7 @@ function apiErrorMessage(data) {
 
 /**
  * Sends a JSON request to PocketBase, attaching the auth token when present.
+ * Same-origin cookies carry the log unlock session. The password is never stored.
  */
 function api(method, path, body) {
   var headers = { "Content-Type": "application/json" };
@@ -533,6 +555,7 @@ function api(method, path, body) {
   return fetch(path, {
     method: method,
     headers: headers,
+    credentials: "same-origin",
     body: body ? JSON.stringify(body) : undefined,
   }).then(function (res) {
     return res.json().catch(function () {
@@ -557,7 +580,7 @@ function apiBlob(path) {
   if (state.token) {
     headers.Authorization = state.token;
   }
-  return fetch(path, { headers: headers }).then(function (res) {
+  return fetch(path, { headers: headers, credentials: "same-origin" }).then(function (res) {
     if (!res.ok) {
       throw new Error("Document is not available");
     }
@@ -573,7 +596,7 @@ function whenMaterialReady() {
 }
 
 /**
- * Returns the navigation destination for a screen. Flow screens keep Get a rate.
+ * Returns the navigation destination for a screen. Flow screens keep New shipment.
  * Log is reached from Settings, so Settings stays the current destination.
  */
 function navDestination(name) {
@@ -602,9 +625,14 @@ function updateNavigation(name) {
 /**
  * Switches the visible screen and updates the top bar and selected actions.
  * Returning from Log to Settings can keep the previous Settings scroll position.
+ * Leaving Log drops the unlock so the next visit asks for the password again.
+ * Step names live in each screen heading; the app bar no longer shows a step label.
  */
 function showScreen(name) {
   var restoreSettings = name === "settings" && state.restoreSettingsView;
+  if (state.screen === "log" && name !== "log") {
+    dropLogUnlock();
+  }
   state.restoreSettingsView = false;
   state.screen = name;
   $all(".screen").forEach(function (section) {
@@ -614,16 +642,6 @@ function showScreen(name) {
   var authed = name !== "login" && name !== "2fa";
   setHidden("bar-actions", !authed);
   setHidden("bar-back", name !== "customs" && name !== "rates" && name !== "booking" && name !== "log");
-  var steps = {
-    rate: "Step 1 of 2",
-    customs: "Step 1 of 2",
-    rates: "Step 2 of 2",
-    booking: "Booking",
-    booked: "Booked",
-    settings: "Settings",
-    log: "API log",
-  };
-  setText("step", steps[name] || "");
   updateNavigation(name);
   if (restoreSettings) {
     window.scrollTo(0, state.settingsScrollY || 0);
@@ -965,28 +983,17 @@ function selectedFromAddress(selectId) {
 }
 
 /**
- * Builds the default box row from settings.
+ * Builds a fresh box row. Measurements start at 0 and Quantity starts at 1.
+ * Stored default-box values are ignored. Undo restore uses the captured box, not this helper.
  */
 function defaultBox() {
-  var box = (state.settings && state.settings.defaultBox) || {};
-  return {
-    weightKg: numericBoxValue(box.weightKg, 4.5),
-    lengthCm: numericBoxValue(box.lengthCm, 40),
-    widthCm: numericBoxValue(box.widthCm, 30),
-    heightCm: numericBoxValue(box.heightCm, 25),
+  return boxApi().emptyBox ? boxApi().emptyBox() : {
+    weightKg: 0,
+    lengthCm: 0,
+    widthCm: 0,
+    heightCm: 0,
     quantity: 1,
   };
-}
-
-/**
- * Returns a finite measurement, or the fallback when the stored value is not a number.
- */
-function numericBoxValue(value, fallback) {
-  var number = Number(value);
-  if (!isFinite(number) || number <= 0) {
-    return fallback;
-  }
-  return number;
 }
 
 /**
@@ -1371,7 +1378,7 @@ function bindShipFromParse(containerId) {
 }
 
 /**
- * Builds the inline ship-from address form used on Get a rate and Settings.
+ * Builds the inline ship-from address form used on New shipment and Settings.
  * The card is a 12px field stack so it follows the same control rhythm as
  * the screen groups, with no field margin-bottom.
  */
@@ -1652,7 +1659,7 @@ function verifyTwoFactor() {
  */
 
 /**
- * Loads app data and opens Get a rate.
+ * Loads app data and opens New shipment.
  * TEMPORARY (issue 18): boot calls this directly while login is commented out.
  */
 function afterVerified() {
@@ -1801,7 +1808,7 @@ function needsCustoms(country) {
 }
 
 /**
- * Validates one Get a rate field and returns the error message, or empty.
+ * Validates one New shipment field and returns the error message, or empty.
  */
 function rateFieldMessage(id) {
   var api = countryApi();
@@ -1830,8 +1837,49 @@ function rateFieldMessage(id) {
 }
 
 /**
- * Validates Get a rate fields on the fields themselves.
- * Fixture mode, including faketoken, counts as Freightcom-ready even with no live key.
+ * Copies rendered box field values into state before validation or quoting.
+ */
+function syncBoxesFromDom() {
+  $all("[data-box]").forEach(function (field) {
+    var i = parseInt(field.getAttribute("data-box"), 10);
+    if (!state.boxes[i]) {
+      return;
+    }
+    state.boxes[i][field.getAttribute("data-field")] = field.value;
+  });
+}
+
+/**
+ * Puts field-level errors on zero or blank box measurements and quantity.
+ * Returns true when every box can be quoted.
+ */
+function validateBoxes() {
+  var helpers = boxApi();
+  var ok = true;
+  var firstInvalid = null;
+  syncBoxesFromDom();
+  $all("[data-box]").forEach(function (field) {
+    var key = field.getAttribute("data-field");
+    var message = key === "quantity" ? helpers.quantityError(field.value) : helpers.measurementError(field.value);
+    field.error = !!message;
+    field.errorText = message || "";
+    if (message) {
+      ok = false;
+      if (!firstInvalid) {
+        firstInvalid = field;
+      }
+    }
+  });
+  if (firstInvalid && typeof firstInvalid.focus === "function") {
+    firstInvalid.focus();
+  }
+  return ok;
+}
+
+/**
+ * Validates New shipment fields on the fields themselves.
+ * Fixture mode, including faketoken, counts as shipping-ready even with no live key.
+ * Zero box measurements block Get rates with field-level errors.
  */
 function validateRateForm() {
   state.rateSubmitted = true;
@@ -1841,7 +1889,7 @@ function validateRateForm() {
     setFieldError(id, rateFieldMessage(id));
   });
   if (!state.settings || !(state.settings.freightcomReady || state.settings.fixtures)) {
-    showError("fc-missing", "Freightcom key is not set. Add it in Settings to get rates.");
+    showError("fc-missing", "Shipping key is not set. Add it in Settings to get rates.");
     return false;
   }
   if (!selectedFromAddress("from-select")) {
@@ -1865,11 +1913,15 @@ function validateRateForm() {
     focusFirstInvalid(ids);
     return false;
   }
+  if (!validateBoxes()) {
+    showError("rate-err", "Fix the highlighted fields.");
+    return false;
+  }
   return true;
 }
 
 /**
- * Revalidates one Get a rate field after blur. Typing does not show errors.
+ * Revalidates one New shipment field after blur. Typing does not show errors.
  */
 function revalidateRateField(id) {
   setFieldError(id, rateFieldMessage(id));
@@ -2014,7 +2066,7 @@ function pollRates(id, attempt) {
     if (attempt + 1 >= MAX_POLLS) {
       state.ratesBusy = false;
       setProgress("rate-progress", false);
-      showError("rates-err", "Freightcom rates timed out. Try again.");
+      showError("rates-err", "Rates timed out. Try again.");
       return;
     }
     return wait(POLL_MS).then(function () {
@@ -2387,7 +2439,7 @@ function pollShipment(id, attempt) {
  */
 function renderBookedWaiting() {
   setHidden("booked-check", true);
-  setText("booked-title", "Booking submitted");
+  setText("booked-title", "Shipment booked");
   setText("booked-support", "Waiting for the label…");
   setText("booked-ref", "");
   setText("booked-carrier", "");
@@ -2752,7 +2804,116 @@ function logEntryReport(entry) {
 }
 
 /**
+ * Shows the locked gate or the unlocked log body.
+ */
+function renderLogGate() {
+  var unlocked = !!state.logUnlocked;
+  setHidden("log-gate", unlocked);
+  setHidden("log-unlocked", !unlocked);
+  setHidden("log-support", !unlocked);
+  setHidden("log-retention", !unlocked);
+}
+
+/**
+ * Clears the password field so the typed value is not left on the screen.
+ */
+function clearLogPassword() {
+  setFieldValue("log-password", "");
+  setFieldError("log-password", "");
+  showError("log-gate-err", "");
+}
+
+/**
+ * Ends the log session on the server and returns the screen to the locked gate.
+ * Leaving Log also calls this so unlock does not survive another screen.
+ */
+function dropLogUnlock() {
+  state.logUnlocked = false;
+  state.logEntries = [];
+  clearLogPassword();
+  renderLogGate();
+  api("POST", "/api/quip/log/lock", {}).catch(function () {
+    // A failed lock still hides the log locally; the cookie expires on its own.
+  });
+}
+
+/**
+ * Loads gate status and either the locked form or the log entries.
+ */
+function openLogScreen() {
+  clearLogPassword();
+  return api("GET", "/api/quip/log/status").then(function (status) {
+    var ready = !!(status && status.userReady);
+    setHidden("log-setup", ready);
+    var unlock = document.getElementById("log-unlock");
+    if (unlock) {
+      unlock.disabled = !ready;
+    }
+    state.logUnlocked = !!(status && status.unlocked && ready);
+    renderLogGate();
+    if (!ready) {
+      setHidden("log-setup", false);
+    }
+    if (state.logUnlocked) {
+      return loadApiLog();
+    }
+    return null;
+  }).catch(function (err) {
+    state.logUnlocked = false;
+    renderLogGate();
+    showError("log-gate-err", err.message);
+  });
+}
+
+/**
+ * Submits the user password to the server. The password is not stored in state.
+ */
+function unlockLog() {
+  var password = fieldValue("log-password");
+  if (!String(password || "").trim()) {
+    setFieldError("log-password", "Enter your user password.");
+    return;
+  }
+  setFieldError("log-password", "");
+  showError("log-gate-err", "");
+  api("POST", "/api/quip/log/unlock", { password: password }).then(function () {
+    clearLogPassword();
+    state.logUnlocked = true;
+    renderLogGate();
+    return loadApiLog();
+  }).catch(function (err) {
+    clearLogPassword();
+    state.logUnlocked = false;
+    renderLogGate();
+    if (err.status === 403) {
+      setHidden("log-setup", false);
+      setHidden("log-gate-copy", true);
+    }
+    setFieldError("log-password", err.message || "Wrong password.");
+  });
+}
+
+/**
+ * Toggles password visibility on the locked log field.
+ */
+function toggleLogPasswordVisibility() {
+  var field = document.getElementById("log-password");
+  var button = document.getElementById("log-password-toggle");
+  if (!field || !button) {
+    return;
+  }
+  var hidden = field.type !== "text";
+  field.type = hidden ? "text" : "password";
+  button.setAttribute("aria-label", hidden ? "Hide password" : "Show password");
+  var icon = button.querySelector("md-icon");
+  if (icon) {
+    icon.textContent = hidden ? "visibility_off" : "visibility";
+  }
+}
+
+/**
  * Loads diagnostic log entries for the current filter.
+ * A 401 returns the screen to the locked gate.
  */
 function loadApiLog() {
   var query = state.logKind ? ("?kind=" + encodeURIComponent(state.logKind)) : "";
@@ -2767,6 +2928,11 @@ function loadApiLog() {
     );
     renderApiLog();
   }).catch(function (err) {
+    if (err.status === 401) {
+      state.logUnlocked = false;
+      renderLogGate();
+      return;
+    }
     showError("log-err", err.message);
   });
 }
@@ -2901,7 +3067,12 @@ function downloadApiLog() {
   if (state.token) {
     headers.Authorization = state.token;
   }
-  fetch("/api/quip/api-log/download", { headers: headers }).then(function (res) {
+  fetch("/api/quip/api-log/download", { headers: headers, credentials: "same-origin" }).then(function (res) {
+    if (res.status === 401) {
+      state.logUnlocked = false;
+      renderLogGate();
+      throw new Error("API log is locked.");
+    }
     if (!res.ok) {
       throw new Error("Could not download the log.");
     }
@@ -2975,39 +3146,22 @@ function fillSettingsForm() {
   setText("fc-key-display", maskedKeyLabel(settings.freightcomApiKey));
   setText("places-key-display", maskedKeyLabel(settings.googlePlacesKey));
   setFieldValue("environment", settings.environment || "test");
-  var box = settings.defaultBox || {};
-  setFieldValue("def-weight", box.weightKg || "");
-  setFieldValue("def-length", box.lengthCm || "");
-  setFieldValue("def-width", box.widthCm || "");
-  setFieldValue("def-height", box.heightCm || "");
   setFieldValue("replace-key-entry", "");
   renderAddressList();
   syncAppearanceControl();
 }
 
 /**
- * Validates default-box measurements before Settings save.
+ * Settings save has no Default box fields left to validate.
  */
 function validateSettingsForm() {
   state.settingsSubmitted = true;
-  var ids = ["def-weight", "def-length", "def-width", "def-height"];
-  var ok = true;
-  ids.forEach(function (id) {
-    var number = Number(fieldValue(id));
-    var message = !isFinite(number) || number <= 0 ? "Enter a measurement greater than zero." : "";
-    setFieldError(id, message);
-    if (message) {
-      ok = false;
-    }
-  });
-  if (!ok) {
-    focusFirstInvalid(ids);
-  }
-  return ok;
+  return true;
 }
 
 /**
  * Saves Settings, including optional replacement keys.
+ * The payload no longer includes defaultBox. The server clears any stored value.
  */
 function saveSettings(extra) {
   if (!extra && !validateSettingsForm()) {
@@ -3015,12 +3169,6 @@ function saveSettings(extra) {
   }
   var body = extra || {};
   body.environment = fieldValue("environment") || "test";
-  body.defaultBox = {
-    weightKg: Number(fieldValue("def-weight")) || 4.5,
-    lengthCm: Number(fieldValue("def-length")) || 40,
-    widthCm: Number(fieldValue("def-width")) || 30,
-    heightCm: Number(fieldValue("def-height")) || 25,
-  };
   return api("POST", "/api/quip/settings", body).then(function (data) {
     state.settings = data;
     applyBanners();
@@ -3036,7 +3184,7 @@ function saveSettings(extra) {
  */
 function openReplaceDialog(kind) {
   state.replaceKind = kind;
-  setText("replace-headline", kind === "places" ? "Replace Places key" : "Replace Freightcom key");
+  setText("replace-headline", kind === "places" ? "Replace Places key" : "Replace shipping key");
   setFieldValue("replace-key-entry", "");
   setFieldError("replace-key-entry", "");
   var dialog = document.getElementById("replace-dialog");
@@ -3075,11 +3223,11 @@ function saveReplaceKey() {
 function openClearDialog(kind) {
   state.clearKind = kind;
   var freightcom = kind !== "places";
-  setText("clear-headline", freightcom ? "Clear Freightcom key?" : "Clear Places key?");
+  setText("clear-headline", freightcom ? "Clear shipping key?" : "Clear Places key?");
   setText("clear-copy", freightcom
-    ? "Rates and booking stay disabled until a Freightcom key is saved again."
+    ? "Rates and booking stay disabled until a shipping key is saved again."
     : "Address entry stays plain text until a Places key is saved again.");
-  setText("clear-confirm", freightcom ? "Clear Freightcom key" : "Clear Places key");
+  setText("clear-confirm", freightcom ? "Clear shipping key" : "Clear Places key");
   var dialog = document.getElementById("clear-dialog");
   if (dialog && typeof dialog.show === "function") {
     dialog.show();
@@ -3361,7 +3509,7 @@ function bootSession() {
  */
 
 /**
- * Opens Get a rate without sign-in while login is commented out.
+ * Opens New shipment without sign-in while login is commented out.
  * Stale sessionStorage tokens are cleared so they cannot break boot.
  */
 function bootSession() {
@@ -3371,6 +3519,8 @@ function bootSession() {
   } catch (err) {
     // sessionStorage may be unavailable; boot still continues.
   }
+  // Refresh does not restore Log. Drop any leftover unlock cookie.
+  dropLogUnlock();
   return afterVerified();
 }
 
@@ -3425,23 +3575,23 @@ function bindUi() {
   }
   /**
    * Opens the diagnostic API log from the Settings Diagnostics row.
-   * Remembers Settings scroll so Back can restore it.
+   * Remembers Settings scroll so Back can restore it. The log stays locked until unlock.
    */
   function openLog() {
     state.settingsScrollY = window.scrollY || 0;
     showScreen("log");
     hideSnackbar();
-    loadApiLog();
+    openLogScreen();
   }
   /**
-   * Returns to Get a rate from the app-bar Get a rate action.
+   * Returns to New shipment from the app-bar New shipment action.
    * Preserves the in-progress quote form and does not reset the shipment.
    */
   function openRate() {
     showScreen("rate");
   }
   /**
-   * Returns to Get a rate from the logotype. On Get a rate itself this is a no-op
+   * Returns to New shipment from the logotype. On New shipment itself this is a no-op
    * that keeps form state and scroll position.
    */
   function openRateFromBrand() {
@@ -3455,6 +3605,26 @@ function bindUi() {
   document.getElementById("open-rate").addEventListener("click", openRate);
   document.getElementById("brand-home").addEventListener("click", openRateFromBrand);
   document.getElementById("download-log").addEventListener("click", downloadApiLog);
+  /**
+   * Unlocks the API log with the PocketBase user password.
+   */
+  document.getElementById("log-unlock").addEventListener("click", unlockLog);
+  /**
+   * Leaves the locked log and returns to Settings without unlocking.
+   */
+  document.getElementById("log-unlock-cancel").addEventListener("click", function () {
+    returnFromLogToSettings();
+  });
+  /**
+   * Ends the log session immediately and shows the locked gate again.
+   */
+  document.getElementById("lock-log").addEventListener("click", function () {
+    dropLogUnlock();
+  });
+  /**
+   * Shows or hides the typed log password.
+   */
+  document.getElementById("log-password-toggle").addEventListener("click", toggleLogPasswordVisibility);
   $all("md-filter-chip[data-log-kind]").forEach(function (chip) {
     /**
      * Filters the diagnostic log by rate, book, poll, places, or error.
@@ -3470,7 +3640,7 @@ function bindUi() {
   });
   document.getElementById("bar-back").addEventListener("click", goBack);
   /**
-   * Opens the inline ship-from form on Get a rate.
+   * Opens the inline ship-from form on New shipment.
    */
   document.getElementById("add-from").addEventListener("click", function () {
     state.editingAddressId = "";
@@ -3568,7 +3738,7 @@ function bindUi() {
     saveSettings();
   });
   /**
-   * Opens the Freightcom replace-key dialog.
+   * Opens the shipping-key replace dialog.
    */
   document.getElementById("replace-fc").addEventListener("click", function () {
     openReplaceDialog("freightcom");
@@ -3580,7 +3750,7 @@ function bindUi() {
     openReplaceDialog("places");
   });
   /**
-   * Confirms clearing the stored Freightcom key.
+   * Confirms clearing the stored shipping key.
    */
   document.getElementById("clear-fc").addEventListener("click", function () {
     openClearDialog("freightcom");
@@ -3615,7 +3785,7 @@ function bindUi() {
       return;
     }
     /**
-     * Validates this Get a rate field after blur, once submit has been tried.
+     * Validates this New shipment field after blur, once submit has been tried.
      */
     field.addEventListener("focusout", function () {
       revalidateRateField(id);
@@ -3666,6 +3836,7 @@ function bindUi() {
 /**
  * Returns from Log to Settings without reloading the Settings form.
  * Unsaved edits stay in the fields. Scroll is restored by showScreen.
+ * showScreen drops the log unlock when leaving Log.
  */
 function returnFromLogToSettings() {
   state.restoreSettingsView = true;

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F2F4F3">
-  <title>Quip</title>
+  <title>Quip — Quick Shipping Rates for Ecommerce</title>
   <!-- Sets data-theme before stylesheets paint so refresh does not flash the wrong theme. -->
   <script>
     (function () {
@@ -32,17 +32,19 @@
   <script type="module" src="/js/material-bundle.js"></script>
 </head>
 <body>
-  <p class="sr">Quip shipping. Get a rate, book, and print the label.</p>
+  <p class="sr">Quip shipping. New shipment, book, and print the label.</p>
   <!-- Material Web 2.0 has no top app bar component. This header uses system tokens. -->
   <div class="shell-top">
     <header class="bar" id="app-bar">
       <md-icon-button id="bar-back" hidden aria-label="Back" type="button">
         <md-icon>arrow_back</md-icon>
       </md-icon-button>
-      <button type="button" class="brand" id="brand-home" aria-label="Quip — Get a rate">Quip</button>
-      <span class="step" id="step"></span>
+      <div class="brand-block">
+        <button type="button" class="brand" id="brand-home" aria-label="Quip — New shipment">Quip</button>
+        <p class="tagline">Quick Shipping Rates for Ecommerce</p>
+      </div>
       <div class="bar-actions" id="bar-actions">
-        <button type="button" class="bar-text" id="open-rate" data-nav="rate" aria-current="page">Get a rate</button>
+        <button type="button" class="bar-text" id="open-rate" data-nav="rate" aria-current="page">New shipment</button>
         <button type="button" class="bar-text" id="open-settings" data-nav="settings">Settings</button>
         <!-- TEMPORARY (issue 18): logout is commented out so testing can proceed without sign-in. Restore by uncommenting.
         <md-icon-button id="logout" aria-label="Log out" type="button">
@@ -53,7 +55,7 @@
     </header>
     <div class="fixture-strip" id="banner-fixture" hidden>
       <md-icon aria-hidden="true">info</md-icon>
-      <span>Fixture Freightcom responses — not live rates</span>
+      <span>Fixture responses — not live rates</span>
     </div>
   </div>
 
@@ -92,7 +94,7 @@
 
     <section class="screen" id="screen-rate" data-screen="rate">
       <div class="screen-head">
-        <h1 class="md-typescale-headline-small">Get a rate</h1>
+        <h1 class="md-typescale-headline-small">New shipment</h1>
         <p class="support">Required unless marked optional.</p>
       </div>
       <div class="group">
@@ -164,7 +166,7 @@
             <md-checkbox id="sig" checked touch-target="wrapper" aria-label="Signature required"></md-checkbox>
             <span>Signature required</span>
           </label>
-          <p class="err" id="fc-missing" hidden role="alert">Freightcom key is not set. Add it in Settings to get rates.</p>
+          <p class="err" id="fc-missing" hidden role="alert">Shipping key is not set. Add it in Settings to get rates.</p>
           <p class="err" id="rate-err" hidden role="alert" aria-live="assertive"></p>
         </div>
       </div>
@@ -197,7 +199,7 @@
               <md-select-option value="C2C"><div slot="headline">C2C</div></md-select-option>
             </md-outlined-select>
             <md-outlined-select class="grow" id="broker" label="Broker" required no-asterisk>
-              <md-select-option selected value="freightcom"><div slot="headline">Freightcom</div></md-select-option>
+              <md-select-option selected value="freightcom"><div slot="headline">Shipping provider</div></md-select-option>
               <md-select-option value="carrier"><div slot="headline">Carrier</div></md-select-option>
             </md-outlined-select>
           </div>
@@ -213,7 +215,7 @@
     <section class="screen" id="screen-rates" data-screen="rates" hidden>
       <div class="progress-block" id="rate-progress" hidden>
         <md-linear-progress indeterminate aria-label="Loading rates"></md-linear-progress>
-        <p class="support" id="rate-wait">Waiting for Freightcom rates…</p>
+        <p class="support" id="rate-wait">Waiting for rates…</p>
       </div>
       <div class="screen-head">
         <h1 class="md-typescale-headline-small">Rates</h1>
@@ -272,7 +274,7 @@
         <div class="group-body">
           <md-filled-card class="pay">
             <div>
-              <p>Freightcom account</p>
+              <p>Carrier account</p>
               <p class="support" id="pay-method">Payment method on file</p>
               <md-outlined-select id="pay-select" label="Payment method" hidden></md-outlined-select>
             </div>
@@ -295,7 +297,7 @@
         <div class="booked-head-copy">
           <h1 class="md-typescale-headline-small booked-title-row">
             <md-icon id="booked-check" hidden aria-hidden="true">check</md-icon>
-            <span id="booked-title">Booking submitted</span>
+            <span id="booked-title">Shipment booked</span>
           </h1>
           <p class="support" id="booked-support">Waiting for the label…</p>
         </div>
@@ -410,7 +412,7 @@
           <div class="key-list">
             <div class="key-row">
               <div class="key-stack">
-                <p class="list-row-title">Freightcom API key</p>
+                <p class="list-row-title">Shipping API key</p>
                 <p class="list-row-support" id="fc-key-display">Not set</p>
                 <div class="key-actions">
                   <md-text-button id="replace-fc" type="button">Replace</md-text-button>
@@ -443,32 +445,45 @@
         <button type="button" class="diag-row" id="open-api-log">
           <span class="diag-row-text">
             <span class="list-row-title">API log</span>
-            <span class="list-row-support">Freightcom and Places calls, newest first. Keys redacted.</span>
+            <span class="list-row-support">Carrier and Places calls, newest first. Keys redacted.</span>
           </span>
           <md-icon class="diag-chevron" aria-hidden="true">chevron_right</md-icon>
         </button>
       </div>
-      <div class="group">
-        <p class="group-label">Default box</p>
-        <div class="dims">
-          <md-outlined-text-field id="def-weight" label="Weight kg" required no-asterisk></md-outlined-text-field>
-          <md-outlined-text-field id="def-length" label="Length cm" required no-asterisk></md-outlined-text-field>
-          <md-outlined-text-field id="def-width" label="Width cm" required no-asterisk></md-outlined-text-field>
-          <md-outlined-text-field id="def-height" label="Height cm" required no-asterisk></md-outlined-text-field>
-        </div>
-      </div>
       <div class="actions end">
         <md-filled-button id="save-settings" type="button">Save</md-filled-button>
       </div>
+      <!-- Decorative signature. Not a control. Hidden from assistive technology. -->
+      <p class="settings-signature" aria-hidden="true">GG</p>
     </section>
 
     <section class="screen log-screen" id="screen-log" data-screen="log" hidden>
       <div class="screen-head">
         <h1 class="md-typescale-headline-small">API log</h1>
-        <p class="support">Freightcom and Places calls, newest first. API keys are redacted.</p>
-        <p class="support" id="log-retention"></p>
+        <p class="support" id="log-support" hidden>Carrier and Places calls, newest first. API keys are redacted.</p>
+        <p class="support" id="log-retention" hidden></p>
       </div>
-      <div class="group-body">
+      <div class="log-gate" id="log-gate">
+        <md-filled-card class="log-gate-card">
+          <div class="log-gate-head">
+            <md-icon aria-hidden="true">lock</md-icon>
+            <h2 class="md-typescale-title-medium">API log is locked</h2>
+          </div>
+          <p class="support" id="log-gate-copy">Enter your user password to view the log.</p>
+          <p class="support" id="log-setup" hidden>Create a PocketBase user and set a password, then unlock the API log.</p>
+          <md-outlined-text-field id="log-password" type="password" label="Password" autocomplete="current-password">
+            <md-icon-button slot="trailing-icon" id="log-password-toggle" type="button" aria-label="Show password">
+              <md-icon>visibility</md-icon>
+            </md-icon-button>
+          </md-outlined-text-field>
+          <p class="err" id="log-gate-err" hidden role="alert"></p>
+          <div class="actions end">
+            <md-text-button id="log-unlock-cancel" type="button">Cancel</md-text-button>
+            <md-filled-button id="log-unlock" type="button">Unlock</md-filled-button>
+          </div>
+        </md-filled-card>
+      </div>
+      <div class="group-body" id="log-unlocked" hidden>
         <md-chip-set aria-label="Filter log entries">
           <md-filter-chip label="All" data-log-kind="" selected></md-filter-chip>
           <md-filter-chip label="Rate" data-log-kind="rate"></md-filter-chip>
@@ -479,6 +494,7 @@
         </md-chip-set>
         <div class="row log-toolbar">
           <md-outlined-button id="download-log" type="button">Download raw log</md-outlined-button>
+          <md-outlined-button id="lock-log" type="button">Lock</md-outlined-button>
         </div>
         <p class="err" id="log-err" hidden role="alert"></p>
         <p class="support" id="log-empty" hidden>No diagnostic entries yet.</p>

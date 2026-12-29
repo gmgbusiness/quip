@@ -1,5 +1,5 @@
 /**
- * Get a rate box-list helpers: labels, remove, Undo restore, and post-remove focus.
+ * New shipment box-list helpers: labels, remove, Undo restore, and post-remove focus.
  * Browser: window.QuipBoxes. Node tests: module.exports.
  */
 (function (root, factory) {
@@ -9,6 +9,42 @@
   }
   root.QuipBoxes = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  /**
+   * Fresh box group: measurements start at 0 and Quantity starts at 1.
+   * There is no stored default-box fallback.
+   */
+  function emptyBox() {
+    return {
+      weightKg: 0,
+      lengthCm: 0,
+      widthCm: 0,
+      heightCm: 0,
+      quantity: 1,
+    };
+  }
+
+  /**
+   * Returns a field-level error when a measurement is missing, not a number, or not greater than zero.
+   */
+  function measurementError(value) {
+    var number = Number(value);
+    if (!isFinite(number) || number <= 0) {
+      return "Enter a measurement greater than zero.";
+    }
+    return "";
+  }
+
+  /**
+   * Returns a field-level error when quantity is missing or less than 1.
+   */
+  function quantityError(value) {
+    var quantity = parseInt(value, 10);
+    if (!quantity || quantity < 1) {
+      return "Enter a quantity of at least 1.";
+    }
+    return "";
+  }
+
   /**
    * Copies one box so Undo restores the values captured at removal.
    */
@@ -100,6 +136,9 @@
   }
 
   return {
+    emptyBox: emptyBox,
+    measurementError: measurementError,
+    quantityError: quantityError,
     cloneBox: cloneBox,
     boxLabel: boxLabel,
     removeAriaLabel: removeAriaLabel,

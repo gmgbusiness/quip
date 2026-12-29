@@ -169,14 +169,14 @@ function pollShipment(id) {
     labelDocs.push({
       name: "label-" + (i + 1) + ".pdf",
       pdfBase64: pdf.toBase64(pdf.fixtureLabelPdf([
-        "FIXTURE LABEL — not from Freightcom",
+        "FIXTURE LABEL — not a live carrier label",
         (job.rate && job.rate.name) || "Carrier",
         "FC-FIXTURE-0042",
         "Box " + (i + 1),
       ])),
     });
   }
-  var bolPdf = pdf.fixtureLabelPdf(["FIXTURE BOL — not from Freightcom", "FC-FIXTURE-0042"]);
+  var bolPdf = pdf.fixtureLabelPdf(["FIXTURE BOL — not a live carrier document", "FC-FIXTURE-0042"]);
   var customsPdf = pdf.fixtureLabelPdf(["FIXTURE CUSTOMS INVOICE", "FC-FIXTURE-0042"]);
   var international = job.quote && job.quote.to && String(job.quote.to.country || "CA").toUpperCase() !== "CA";
   return {

@@ -39,10 +39,10 @@ function loginTemporarilyDisabled() {
  */
 function assertLiveCallAllowed(apiKey) {
   if (fixtures.isFakeToken(apiKey)) {
-    throw new Error("The faketoken key is never sent to Freightcom.");
+    throw new Error("The faketoken key is never sent to the carrier.");
   }
   if (loginTemporarilyDisabled()) {
-    throw new Error("Live Freightcom calls are disabled until login returns.");
+    throw new Error("Live shipping calls are disabled until login returns.");
   }
 }
 
@@ -55,7 +55,7 @@ function requireFreightcomReady(apiKey) {
     return;
   }
   if (!apiKey) {
-    throw new Error("Freightcom key is not set. Add it in Settings to get rates.");
+    throw new Error("Shipping key is not set. Add it in Settings to get rates.");
   }
   assertLiveCallAllowed(apiKey);
 }
@@ -160,7 +160,7 @@ function startRate(environment, apiKey, quote) {
   }
   var res = send(environment, apiKey, "POST", "/rate", payload);
   if (res.statusCode >= 400) {
-    throw new Error(errorMessage(res, "Freightcom rate request failed"));
+    throw new Error(errorMessage(res, "Rate request failed"));
   }
   if (res.json && res.json.request_id) {
     apilog.setRef(res.json.request_id);
@@ -182,7 +182,7 @@ function pollRate(environment, apiKey, requestId) {
   }
   var res = send(environment, apiKey, "GET", "/rate/" + requestId, null);
   if (res.statusCode >= 400) {
-    throw new Error(errorMessage(res, "Freightcom rate poll failed"));
+    throw new Error(errorMessage(res, "Rate poll failed"));
   }
   return res.json;
 }
@@ -251,7 +251,7 @@ function startShipment(environment, apiKey, quote, booking, rate) {
   }
   var res = send(environment, apiKey, "POST", "/shipment", payload);
   if (res.statusCode >= 400) {
-    throw new Error(errorMessage(res, "Freightcom booking failed"));
+    throw new Error(errorMessage(res, "Booking failed"));
   }
   if (res.json && res.json.id) {
     apilog.setRef(res.json.id);
@@ -279,7 +279,7 @@ function pollShipment(environment, apiKey, shipmentId) {
     return { status: "pending" };
   }
   if (res.statusCode >= 400) {
-    throw new Error(errorMessage(res, "Freightcom shipment poll failed"));
+    throw new Error(errorMessage(res, "Shipment poll failed"));
   }
   return res.json;
 }
@@ -316,7 +316,7 @@ function logFixtureDocuments(documents, shipmentId) {
  */
 function downloadPdf(url) {
   if (loginTemporarilyDisabled()) {
-    throw new Error("Live Freightcom calls are disabled until login returns.");
+    throw new Error("Live shipping calls are disabled until login returns.");
   }
   var started = Date.now();
   var res;
@@ -347,10 +347,10 @@ function downloadPdf(url) {
     status: res.statusCode,
     response: apilog.loggableBody(res.body, null, []),
     elapsedMs: Date.now() - started,
-    error: res.statusCode >= 400 ? "Could not download Freightcom document" : null,
+    error: res.statusCode >= 400 ? "Could not download the shipping document" : null,
   });
   if (res.statusCode >= 400) {
-    throw new Error("Could not download Freightcom document");
+    throw new Error("Could not download the shipping document");
   }
   return toByteBase64(res.body);
 }
