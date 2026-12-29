@@ -6,7 +6,7 @@ Internal Freightcom rate, book, and label interface. PocketBase serves the API h
 
 1. Download PocketBase 0.40.6 and place the binary in this directory, or use Docker.
 2. Create the first login in the PocketBase admin. There is no first-run setup screen.
-3. Start PocketBase. For recorded Freightcom responses (not live rates), set `QUIP_FREIGHTCOM_FIXTURES=1`.
+3. Start PocketBase. For recorded Freightcom responses (not live rates), save the Freightcom key `faketoken` in Settings, or set `QUIP_FREIGHTCOM_FIXTURES=1`.
 
 ```bash
 ./pocketbase serve --http=127.0.0.1:8090
@@ -21,7 +21,7 @@ docker run --rm -p 8090:8090 -v quip-data:/pb_data -e QUIP_FREIGHTCOM_FIXTURES=1
 
 The container stores PocketBase data in `/pb_data` (`--dir=/pb_data`). Mount the volume at that exact path. A volume mounted elsewhere loses data on redeploy.
 
-Open `http://127.0.0.1:8090`. Sign in, then enter any six digits on the dummy two-factor screen.
+Open `http://127.0.0.1:8090`. Temporary testing: the app opens on Get a rate with sign-in commented out. Restore login before any production key or public use. While login is off, a real Freightcom key cannot make live calls.
 
 ## Deploy
 
@@ -39,7 +39,7 @@ Restrict the Google Places key by server IP address and Places APIs. Do not use 
 
 ## API log
 
-The API log records every outbound Freightcom and Places call: timestamp, environment, endpoint, redacted request, response status and body, elapsed time, and transport errors. Open it from the app bar after sign-in. The same login as Settings is required. Download the raw JSONL file from that view. The existing `log.txt` QUOTE/BOOKED history is unchanged.
+The API log records every outbound Freightcom and Places call: timestamp, environment, endpoint, redacted request, response status and body, elapsed time, and transport errors. Open it from the app bar. Download the raw JSONL file from that view. The existing `log.txt` QUOTE/BOOKED history is unchanged. Temporary testing: login is commented out, so anyone who can reach the app URL can open the log.
 
 Retention is capped at 500 entries or 2 MB, whichever binds first. Oldest entries are dropped so the volume cannot grow without limit. Diagnostic logging is retried and never fails a rate, book, or poll.
 
@@ -52,10 +52,10 @@ npm test
 `npm test` runs unit tests only. Integration tests need a running PocketBase:
 
 ```bash
-QUIP_TEST_EMAIL=... QUIP_TEST_PASSWORD=... npm run test:integration
+npm run test:integration
 ```
 
-Integration tests expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`) with fixtures enabled. They skip when `QUIP_TEST_EMAIL` or `QUIP_TEST_PASSWORD` is unset.
+Integration tests expect PocketBase at `QUIP_TEST_URL` (default `http://127.0.0.1:8090`). Temporary testing: login is commented out, so they call `/api/quip/*` without a session.
 
 ## Material 3
 

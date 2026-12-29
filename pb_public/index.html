@@ -12,7 +12,7 @@
   <script type="module" src="/js/material-bundle.js"></script>
 </head>
 <body>
-  <p class="sr">Quip shipping. Sign in, enter the dummy six-digit code, then get a rate, book, and print the label.</p>
+  <p class="sr">Quip shipping. Get a rate, book, and print the label.</p>
   <div class="banner fixture" id="banner-fixture" hidden>Fixture Freightcom responses — not live rates</div>
   <!-- Material Web 2.0 has no top app bar component. This header uses system tokens and md-icon-button. -->
   <header class="bar">
@@ -29,13 +29,16 @@
       <md-icon-button id="open-settings" aria-label="Settings" type="button">
         <md-icon>settings</md-icon>
       </md-icon-button>
+      <!-- TEMPORARY (issue 18): logout is commented out so testing can proceed without sign-in. Restore by uncommenting.
       <md-icon-button id="logout" aria-label="Log out" type="button">
         <md-icon>logout</md-icon>
       </md-icon-button>
+      -->
     </div>
   </header>
 
   <main>
+    <!-- TEMPORARY (issue 18): sign-in is commented out so testing can proceed without login. Restore by uncommenting.
     <section class="screen" id="screen-login" data-screen="login">
       <div class="auth">
         <h1 class="md-typescale-headline-small">Sign in</h1>
@@ -45,7 +48,9 @@
         <md-filled-button class="block" id="signin" type="button">Sign in</md-filled-button>
       </div>
     </section>
+    -->
 
+    <!-- TEMPORARY (issue 18): two-factor is commented out so testing can proceed without login. Restore by uncommenting.
     <section class="screen" id="screen-2fa" data-screen="2fa" hidden>
       <div class="auth">
         <h1 class="md-typescale-headline-small">Two-factor code</h1>
@@ -63,8 +68,9 @@
         <md-text-button class="center" id="twofa-back" type="button">Back</md-text-button>
       </div>
     </section>
+    -->
 
-    <section class="screen" id="screen-rate" data-screen="rate" hidden>
+    <section class="screen" id="screen-rate" data-screen="rate">
       <h1 class="md-typescale-headline-small">Get a rate</h1>
       <p class="group-label">Ship from</p>
       <div class="row">
@@ -291,7 +297,7 @@
 
     <section class="screen log-screen" id="screen-log" data-screen="log" hidden>
       <h1 class="md-typescale-headline-small">API log</h1>
-      <p class="support">Freightcom and Places calls, newest first. API keys are redacted. Same login as Settings.</p>
+      <p class="support">Freightcom and Places calls, newest first. API keys are redacted.</p>
       <p class="support" id="log-retention"></p>
       <md-chip-set aria-label="Filter log entries">
         <md-filter-chip label="All" data-log-kind="" selected></md-filter-chip>

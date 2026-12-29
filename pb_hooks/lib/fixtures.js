@@ -2,7 +2,8 @@ var pdf = require("./pdf.js");
 var mapper = require("./freightcom-map.js");
 
 /**
- * Recorded Freightcom-shaped responses used when QUIP_FREIGHTCOM_FIXTURES=1.
+ * Recorded Freightcom-shaped responses used when fixture mode is on.
+ * Fixture mode is the stored key `faketoken` or QUIP_FREIGHTCOM_FIXTURES=1.
  * These are not live Freightcom rates.
  */
 var FIXTURE_RATES = {
@@ -12,7 +13,7 @@ var FIXTURE_RATES = {
       service_id: "purolator.ground",
       service_name: "Purolator Ground",
       carrier_name: "Purolator",
-      transit_time_days: 2,
+      transit_time_days: 1,
       total: { value: "1842", currency: "CAD" },
     },
     {
@@ -30,10 +31,17 @@ var FIXTURE_RATES = {
       total: { value: "2155", currency: "CAD" },
     },
     {
+      service_id: "canpar.ground",
+      service_name: "Canpar Ground",
+      carrier_name: "Canpar",
+      transit_time_days: 4,
+      total: { value: "1675", currency: "CAD" },
+    },
+    {
       service_id: "canadapost.expedited",
       service_name: "Canada Post Expedited Parcel",
       carrier_name: "Canada Post",
-      transit_time_days: 3,
+      transit_time_days: 5,
       total: { value: "2390", currency: "CAD" },
     },
   ],
@@ -42,14 +50,44 @@ var FIXTURE_RATES = {
 var pending = {};
 
 /**
- * Returns true when fixture mode is enabled by environment.
+ * Returns true when QUIP_FREIGHTCOM_FIXTURES=1.
+ * PocketBase reads $os.getenv; Node tests fall back to process.env.
  */
-function fixturesEnabled() {
+function fixtureEnvEnabled() {
   try {
-    return String($os.getenv("QUIP_FREIGHTCOM_FIXTURES") || "") === "1";
+    if (typeof $os !== "undefined" && $os && typeof $os.getenv === "function") {
+      return String($os.getenv("QUIP_FREIGHTCOM_FIXTURES") || "") === "1";
+    }
   } catch (err) {
+    // getenv is unavailable outside PocketBase; try the Node process next.
+  }
+  try {
+    if (typeof process !== "undefined" && process.env) {
+      return String(process.env.QUIP_FREIGHTCOM_FIXTURES || "") === "1";
+    }
+  } catch (envErr) {
     return false;
   }
+  return false;
+}
+
+/**
+ * Returns true when the stored Freightcom key is the fake testing token.
+ * The match is exact and case-sensitive after trimming surrounding whitespace.
+ */
+function isFakeToken(apiKey) {
+  return String(apiKey || "").trim() === "faketoken";
+}
+
+/**
+ * Returns true when fixture responses replace Freightcom calls.
+ * The stored key `faketoken` and QUIP_FREIGHTCOM_FIXTURES=1 both turn this on.
+ */
+function fixturesEnabled(apiKey) {
+  if (isFakeToken(apiKey)) {
+    return true;
+  }
+  return fixtureEnvEnabled();
 }
 
 /**
@@ -177,6 +215,7 @@ function paymentMethods() {
 }
 
 module.exports = {
+  isFakeToken: isFakeToken,
   fixturesEnabled: fixturesEnabled,
   startRate: startRate,
   pollRate: pollRate,

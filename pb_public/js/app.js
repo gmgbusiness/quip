@@ -10,7 +10,7 @@ var MAX_POLLS = 20;
 
 var state = {
   token: sessionStorage.getItem(TOKEN_KEY) || "",
-  screen: "login",
+  screen: "rate",
   settings: null,
   addresses: [],
   boxes: [],
@@ -277,6 +277,7 @@ function showScreen(name) {
   $all(".screen").forEach(function (section) {
     section.hidden = section.getAttribute("data-screen") !== name;
   });
+  // TEMPORARY (issue 18): login screens are commented out, so the app bar stays available.
   var authed = name !== "login" && name !== "2fa";
   setHidden("bar-actions", !authed);
   setHidden("bar-back", name !== "settings" && name !== "log" && name !== "customs" && name !== "rates" && name !== "booking");
@@ -294,16 +295,18 @@ function showScreen(name) {
 
 /**
  * Shows the app-bar environment chip and the fixture disclosure from public settings.
- * Test versus production stays visible beside the wordmark on every signed-in screen.
+ * Test versus production stays visible beside the wordmark on every app screen.
+ * Fixture mode, including a stored faketoken, shows the not-live-rates banner.
  */
 function applyBanners() {
   var settings = state.settings || {};
   applyEnvironmentChip(settings.environment);
   setHidden("banner-fixture", !settings.fixtures);
-  setHidden("fc-missing", !!settings.freightcomReady);
+  var freightcomUsable = !!(settings.freightcomReady || settings.fixtures);
+  setHidden("fc-missing", freightcomUsable);
   var getRates = document.getElementById("get-rates");
   if (getRates) {
-    getRates.disabled = !settings.freightcomReady;
+    getRates.disabled = !freightcomUsable;
   }
   var hint = document.getElementById("to-address");
   if (hint) {
@@ -965,7 +968,7 @@ function renderAddressList() {
 }
 
 /**
- * Loads public settings after 2FA.
+ * Loads public settings for the open app.
  */
 function loadSettings() {
   return api("GET", "/api/quip/settings").then(function (data) {
@@ -990,9 +993,12 @@ function loadAddresses() {
   });
 }
 
-/**
+/*
+ * TEMPORARY (issue 18): sign-in is commented out so testing can proceed without login.
+ * Restore by uncommenting this block. Do not delete it.
+ *
  * Signs in with PocketBase password auth, then sends the user to dummy 2FA.
- */
+ *
 function signIn() {
   clearFieldErrors(["email", "password"]);
   showError("login-err", "");
@@ -1021,19 +1027,21 @@ function signIn() {
     showError("login-err", "Wrong email or password.");
   });
 }
-
-/**
- * Collects the six dummy 2FA digits.
  */
+
+/*
+ * TEMPORARY (issue 18): two-factor helpers are commented out with login. Restore by uncommenting.
+ *
+ * Collects the six dummy 2FA digits.
+ *
 function otpCode() {
   return $all(".otp-box").map(function (box) {
     return String(box.value || "").replace(/\D/g, "").slice(0, 1);
   }).join("");
 }
 
-/**
  * Focuses one OTP box.
- */
+ *
 function focusOtp(index) {
   var boxes = $all(".otp-box");
   if (boxes[index]) {
@@ -1041,9 +1049,8 @@ function focusOtp(index) {
   }
 }
 
-/**
  * Submits dummy 2FA. Any six digits proceed.
- */
+ *
 function verifyTwoFactor() {
   var code = otpCode();
   if (!/^\d{6}$/.test(code)) {
@@ -1056,9 +1063,11 @@ function verifyTwoFactor() {
     showError("otp-err", err.message || "Enter six digits to continue.");
   });
 }
+ */
 
 /**
- * Loads app data and opens Get a rate after a verified session.
+ * Loads app data and opens Get a rate.
+ * TEMPORARY (issue 18): boot calls this directly while login is commented out.
  */
 function afterVerified() {
   return loadSettings().then(loadAddresses).then(function () {
@@ -1080,9 +1089,12 @@ function afterVerified() {
   });
 }
 
-/**
+/*
+ * TEMPORARY (issue 18): logout is commented out so testing can proceed without sign-in.
+ * Restore by uncommenting this block. Do not delete it.
+ *
  * Clears the session and returns to login.
- */
+ *
 function logOut() {
   api("POST", "/api/quip/logout").catch(function () {
     return null;
@@ -1094,6 +1106,7 @@ function logOut() {
     setHidden("banner-fixture", true);
   });
 }
+ */
 
 /**
  * Enforces exclusive selection in a filter-chip group.
@@ -1161,10 +1174,11 @@ function needsCustoms(country) {
 
 /**
  * Validates Get a rate fields before requesting rates or opening customs.
+ * Fixture mode, including faketoken, counts as Freightcom-ready even with no live key.
  */
 function validateRateForm() {
   showError("rate-err", "");
-  if (!state.settings || !state.settings.freightcomReady) {
+  if (!state.settings || !(state.settings.freightcomReady || state.settings.fixtures)) {
     showError("fc-missing", "Freightcom key is not set. Add it in Settings to get rates.");
     return false;
   }
@@ -2232,9 +2246,12 @@ function wait(ms) {
   });
 }
 
-/**
+/*
+ * TEMPORARY (issue 18): session boot is commented out so a stale token cannot show login.
+ * Restore by uncommenting this block. Do not delete it.
+ *
  * Restores a stored session or sends the user to login.
- */
+ *
 function bootSession() {
   if (!state.token) {
     showScreen("login");
@@ -2256,15 +2273,32 @@ function bootSession() {
     showScreen("login");
   });
 }
+ */
 
 /**
- * Binds OTP boxes so typing a digit advances focus.
+ * Opens Get a rate without sign-in while login is commented out.
+ * Stale sessionStorage tokens are cleared so they cannot break boot.
  */
+function bootSession() {
+  state.token = "";
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch (err) {
+    // sessionStorage may be unavailable; boot still continues.
+  }
+  return afterVerified();
+}
+
+/*
+ * TEMPORARY (issue 18): OTP binding is commented out with two-factor. Restore by uncommenting.
+ *
+ * Binds OTP boxes so typing a digit advances focus.
+ *
 function bindOtp() {
   $all(".otp-box").forEach(function (box, index) {
-    /**
+    / **
      * Keeps one digit in the OTP box and advances focus.
-     */
+     * /
     box.addEventListener("input", function () {
       box.value = String(box.value || "").replace(/\D/g, "").slice(0, 1);
       if (box.value && index < 5) {
@@ -2273,20 +2307,26 @@ function bindOtp() {
     });
   });
 }
+ */
 
 /**
  * Wires every control after Material Web is defined.
  */
 function bindUi() {
+  /*
+   * TEMPORARY (issue 18): login listeners are commented out so missing login controls cannot throw.
+   * Restore by uncommenting. Do not delete.
+   *
   document.getElementById("signin").addEventListener("click", signIn);
   document.getElementById("verify").addEventListener("click", verifyTwoFactor);
-  /**
+  / **
    * Returns from dummy 2FA to the password screen.
-   */
+   * /
   document.getElementById("twofa-back").addEventListener("click", function () {
     showScreen("login");
   });
   document.getElementById("logout").addEventListener("click", logOut);
+  */
   /**
    * Opens Settings from the top app bar.
    */
@@ -2452,7 +2492,8 @@ function bindUi() {
     state.pickup = value;
     setHidden("times", value !== "pickup");
   });
-  bindOtp();
+  // TEMPORARY (issue 18): bindOtp is commented out with two-factor. Restore: bindOtp();
+  // bindOtp();
   reserveRowSupportingText(document);
 }
 

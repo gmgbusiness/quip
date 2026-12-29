@@ -14,10 +14,57 @@ function baseUrl(environment) {
 }
 
 /**
+ * TEMPORARY (issue 18): login is commented out, so live Freightcom calls stay blocked.
+ * Flip this to false when login is restored. Fixture mode is unaffected.
+ */
+var LOGIN_TEMPORARILY_DISABLED = true;
+
+/**
+ * Test-only override for LOGIN_TEMPORARILY_DISABLED. PocketBase never calls this.
+ */
+function setLoginTemporarilyDisabledForTests(disabled) {
+  LOGIN_TEMPORARILY_DISABLED = !!disabled;
+}
+
+/**
+ * Returns true while sign-in is commented out for temporary testing.
+ */
+function loginTemporarilyDisabled() {
+  return LOGIN_TEMPORARILY_DISABLED;
+}
+
+/**
+ * Throws when a live Freightcom call must not run.
+ * faketoken is never sent. While login is off, a real key is also refused.
+ */
+function assertLiveCallAllowed(apiKey) {
+  if (fixtures.isFakeToken(apiKey)) {
+    throw new Error("The faketoken key is never sent to Freightcom.");
+  }
+  if (loginTemporarilyDisabled()) {
+    throw new Error("Live Freightcom calls are disabled until login returns.");
+  }
+}
+
+/**
+ * Throws when rates or booking cannot run with the stored key.
+ * Fixture mode, including faketoken and QUIP_FREIGHTCOM_FIXTURES=1, is allowed with no key.
+ */
+function requireFreightcomReady(apiKey) {
+  if (fixtures.fixturesEnabled(apiKey)) {
+    return;
+  }
+  if (!apiKey) {
+    throw new Error("Freightcom key is not set. Add it in Settings to get rates.");
+  }
+  assertLiveCallAllowed(apiKey);
+}
+
+/**
  * Returns the diagnostic environment mark for a Freightcom call.
  */
-function callEnv(environment) {
-  if (fixtures.fixturesEnabled()) {
+function callEnv(environment, apiKey) {
+  if (fixtures.fixturesEnabled(apiKey)) {
     return "fixture";
   }
   return environment === "production" ? "production" : "test";
@@ -28,6 +75,7 @@ function callEnv(environment) {
  * The diagnostic log records the call with the key redacted. Logging never throws.
  */
 function send(environment, apiKey, method, path, body) {
+  assertLiveCallAllowed(apiKey);
   var url = baseUrl(environment) + path;
   var started = Date.now();
   var res;
@@ -44,7 +92,7 @@ function send(environment, apiKey, method, path, body) {
     });
   } catch (err) {
     apilog.recordCall({
-      env: callEnv(environment),
+      env: callEnv(environment, apiKey),
       method: method,
       endpoint: path,
       url: url,
@@ -64,7 +112,7 @@ function send(environment, apiKey, method, path, body) {
     json = {};
   }
   apilog.recordCall({
-    env: callEnv(environment),
+    env: callEnv(environment, apiKey),
     method: method,
     endpoint: path,
     url: url,
@@ -99,10 +147,11 @@ function logFixture(environment, method, path, request, response, started, ref) 
 
 /**
  * Starts a rate request. Uses recorded fixtures when enabled.
+ * Live calls are refused while login is commented out.
  */
 function startRate(environment, apiKey, quote) {
   var payload = mapper.rateRequest(quote);
-  if (fixtures.fixturesEnabled()) {
+  if (fixtures.fixturesEnabled(apiKey)) {
     var started = Date.now();
     var fixtureStarted = fixtures.startRate(quote);
     logFixture(environment, "POST", "/rate", payload, fixtureStarted, started, fixtureStarted.request_id);
@@ -121,10 +170,11 @@ function startRate(environment, apiKey, quote) {
 
 /**
  * Polls GET /rate/{id} until done or the poll budget is exhausted.
+ * Live polls are refused while login is commented out.
  */
 function pollRate(environment, apiKey, requestId) {
   apilog.setRef(requestId);
-  if (fixtures.fixturesEnabled()) {
+  if (fixtures.fixturesEnabled(apiKey)) {
     var started = Date.now();
     var fixturePayload = fixtures.pollRate(requestId);
     logFixture(environment, "GET", "/rate/" + requestId, null, fixturePayload, started, requestId);
@@ -153,9 +203,10 @@ function waitForRates(environment, apiKey, requestId) {
 
 /**
  * Lists payment methods on the Freightcom account.
+ * Live reads are refused while login is commented out.
  */
 function paymentMethods(environment, apiKey) {
-  if (fixtures.fixturesEnabled()) {
+  if (fixtures.fixturesEnabled(apiKey)) {
     var started = Date.now();
     var fixtureMethods = fixtures.paymentMethods();
     logFixture(environment, "GET", "/finance/payment-methods", null, fixtureMethods, started, "");
@@ -177,10 +228,11 @@ function paymentMethods(environment, apiKey) {
 
 /**
  * Books a shipment. Uses recorded fixtures when enabled.
+ * Live bookings are refused while login is commented out.
  */
 function startShipment(environment, apiKey, quote, booking, rate) {
   var payload = mapper.shipmentRequest(quote, booking, rate);
-  if (fixtures.fixturesEnabled()) {
+  if (fixtures.fixturesEnabled(apiKey)) {
     var started = Date.now();
     var fixtureStarted = fixtures.startShipment(quote, booking, rate);
     logFixture(
@@ -209,10 +261,11 @@ function startShipment(environment, apiKey, quote, booking, rate) {
 
 /**
  * Polls GET /shipment/{id}.
+ * Live polls are refused while login is commented out.
  */
 function pollShipment(environment, apiKey, shipmentId) {
   apilog.setRef(shipmentId);
-  if (fixtures.fixturesEnabled()) {
+  if (fixtures.fixturesEnabled(apiKey)) {
     var started = Date.now();
     var fixturePayload = fixtures.pollShipment(shipmentId);
     logFixture(environment, "GET", "/shipment/" + shipmentId, null, fixturePayload, started, shipmentId);
@@ -259,8 +312,12 @@ function logFixtureDocuments(documents, shipmentId) {
 /**
  * Downloads a Freightcom document URL and returns base64 PDF bytes.
  * The diagnostic log stores status and byte length, not the PDF bytes.
+ * Live downloads are refused while login is commented out.
  */
 function downloadPdf(url) {
+  if (loginTemporarilyDisabled()) {
+    throw new Error("Live Freightcom calls are disabled until login returns.");
+  }
   var started = Date.now();
   var res;
   try {
@@ -368,4 +425,8 @@ module.exports = {
   pdfLabelUrls: pdfLabelUrls,
   mapper: mapper,
   MAX_POLLS: MAX_POLLS,
+  loginTemporarilyDisabled: loginTemporarilyDisabled,
+  setLoginTemporarilyDisabledForTests: setLoginTemporarilyDisabledForTests,
+  assertLiveCallAllowed: assertLiveCallAllowed,
+  requireFreightcomReady: requireFreightcomReady,
 };
