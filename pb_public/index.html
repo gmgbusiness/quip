@@ -3,7 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F2F4F3">
   <title>Quip</title>
+  <!-- Sets data-theme before stylesheets paint so refresh does not flash the wrong theme. -->
+  <script>
+    (function () {
+      var value = "system";
+      try {
+        var stored = localStorage.getItem("quip-theme");
+        if (stored === "dark" || stored === "light" || stored === "system") {
+          value = stored;
+        }
+      } catch (err) {}
+      document.documentElement.setAttribute("data-theme", value);
+      var dark = value === "dark" || (value !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute("content", dark ? "#302B27" : "#F2F4F3");
+      }
+    })();
+  </script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0" rel="stylesheet">
@@ -324,6 +344,12 @@
 
     <section class="screen" id="screen-settings" data-screen="settings" hidden>
       <h1 class="md-typescale-headline-small">Settings</h1>
+      <p class="group-label">Appearance</p>
+      <div class="segmented appearance" id="theme-group" role="radiogroup" aria-label="Appearance">
+        <button type="button" role="radio" aria-checked="false" data-theme-choice="dark">Dark</button>
+        <button type="button" role="radio" aria-checked="false" data-theme-choice="light">Light</button>
+        <button type="button" role="radio" aria-checked="true" data-theme-choice="system"><md-icon class="check">check</md-icon>System</button>
+      </div>
       <p class="group-label">Ship-from addresses</p>
       <div class="addr-list" id="addr-list"></div>
       <md-outlined-button id="settings-add" type="button">Add address</md-outlined-button>
@@ -432,6 +458,7 @@
   <script src="/js/address-parse.js"></script>
   <script src="/js/form-validate.js"></script>
   <script src="/js/booked-panel.js"></script>
+  <script src="/js/theme.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

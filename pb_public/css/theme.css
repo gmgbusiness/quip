@@ -19,6 +19,7 @@
 }
 
 :root {
+  color-scheme: light;
   --surface: #F2F4F3;
   --surface-dim: #C5D1CC;
   --surface-bright: #F7F9F8;
@@ -57,6 +58,41 @@
   --label-paper: #FFFFFF;
   --label-ink: #302B27;
   --label-muted: #5A544E;
+
+  /* Dark colour values live once. Forced Dark and System+OS-dark remap onto these. */
+  --dark-surface: #302B27;
+  --dark-surface-dim: #2A2622;
+  --dark-surface-bright: #3C3732;
+  --dark-surface-container-lowest: #26221F;
+  --dark-surface-container-low: #3A352F;
+  --dark-surface-container: #454039;
+  --dark-surface-container-high: #504A43;
+  --dark-surface-container-highest: #5B554D;
+  --dark-on-surface: #F2F4F3;
+  --dark-on-surface-variant: #C9C2BA;
+  --dark-outline: #948C83;
+  --dark-outline-variant: #5A544E;
+  --dark-primary: #7FBCA6;
+  --dark-primary-ink: #7FBCA6;
+  --dark-on-primary: #0E2E24;
+  --dark-primary-container: #2A5C4C;
+  --dark-on-primary-container: #BFE3D6;
+  --dark-secondary: #B8CCC2;
+  --dark-on-secondary: #1E3A30;
+  --dark-secondary-container: #3E4A44;
+  --dark-on-secondary-container: #D9E8E1;
+  --dark-tertiary: #B4C8D8;
+  --dark-on-tertiary: #1A2C3A;
+  --dark-tertiary-container: #334656;
+  --dark-on-tertiary-container: #D0E0EE;
+  --dark-error: #F2B8B5;
+  --dark-on-error: #601410;
+  --dark-error-container: #8C1D18;
+  --dark-on-error-container: #F9DEDC;
+  --dark-inverse-surface: #F2F4F3;
+  --dark-inverse-on-surface: #302B27;
+  --dark-inverse-primary: #3F826D;
+  --dark-surface-tint: #7FBCA6;
 
   --md-sys-color-primary: var(--primary);
   --md-sys-color-on-primary: var(--on-primary);
@@ -135,41 +171,87 @@
   }
 }
 
+/* Forced Light keeps the :root light tokens even when the OS prefers dark. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* Forced Dark remaps the live tokens onto the single dark value set. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: var(--dark-surface);
+  --surface-dim: var(--dark-surface-dim);
+  --surface-bright: var(--dark-surface-bright);
+  --surface-container-lowest: var(--dark-surface-container-lowest);
+  --surface-container-low: var(--dark-surface-container-low);
+  --surface-container: var(--dark-surface-container);
+  --surface-container-high: var(--dark-surface-container-high);
+  --surface-container-highest: var(--dark-surface-container-highest);
+  --on-surface: var(--dark-on-surface);
+  --on-surface-variant: var(--dark-on-surface-variant);
+  --outline: var(--dark-outline);
+  --outline-variant: var(--dark-outline-variant);
+  --primary: var(--dark-primary);
+  --primary-ink: var(--dark-primary-ink);
+  --on-primary: var(--dark-on-primary);
+  --primary-container: var(--dark-primary-container);
+  --on-primary-container: var(--dark-on-primary-container);
+  --secondary: var(--dark-secondary);
+  --on-secondary: var(--dark-on-secondary);
+  --secondary-container: var(--dark-secondary-container);
+  --on-secondary-container: var(--dark-on-secondary-container);
+  --tertiary: var(--dark-tertiary);
+  --on-tertiary: var(--dark-on-tertiary);
+  --tertiary-container: var(--dark-tertiary-container);
+  --on-tertiary-container: var(--dark-on-tertiary-container);
+  --error: var(--dark-error);
+  --on-error: var(--dark-on-error);
+  --error-container: var(--dark-error-container);
+  --on-error-container: var(--dark-on-error-container);
+  --inverse-surface: var(--dark-inverse-surface);
+  --inverse-on-surface: var(--dark-inverse-on-surface);
+  --inverse-primary: var(--dark-inverse-primary);
+  --surface-tint: var(--dark-surface-tint);
+}
+
+/* System, and a missing attribute, follow the operating system and update live. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #302B27;
-    --surface-dim: #2A2622;
-    --surface-bright: #3C3732;
-    --surface-container-lowest: #26221F;
-    --surface-container-low: #3A352F;
-    --surface-container: #454039;
-    --surface-container-high: #504A43;
-    --surface-container-highest: #5B554D;
-    --on-surface: #F2F4F3;
-    --on-surface-variant: #C9C2BA;
-    --outline: #948C83;
-    --outline-variant: #5A544E;
-    --primary: #7FBCA6;
-    --primary-ink: #7FBCA6;
-    --on-primary: #0E2E24;
-    --primary-container: #2A5C4C;
-    --on-primary-container: #BFE3D6;
-    --secondary: #B8CCC2;
-    --on-secondary: #1E3A30;
-    --secondary-container: #3E4A44;
-    --on-secondary-container: #D9E8E1;
-    --tertiary: #B4C8D8;
-    --on-tertiary: #1A2C3A;
-    --tertiary-container: #334656;
-    --on-tertiary-container: #D0E0EE;
-    --error: #F2B8B5;
-    --on-error: #601410;
-    --error-container: #8C1D18;
-    --on-error-container: #F9DEDC;
-    --inverse-surface: #F2F4F3;
-    --inverse-on-surface: #302B27;
-    --inverse-primary: #3F826D;
-    --surface-tint: #7FBCA6;
+  :root[data-theme="system"],
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --surface: var(--dark-surface);
+    --surface-dim: var(--dark-surface-dim);
+    --surface-bright: var(--dark-surface-bright);
+    --surface-container-lowest: var(--dark-surface-container-lowest);
+    --surface-container-low: var(--dark-surface-container-low);
+    --surface-container: var(--dark-surface-container);
+    --surface-container-high: var(--dark-surface-container-high);
+    --surface-container-highest: var(--dark-surface-container-highest);
+    --on-surface: var(--dark-on-surface);
+    --on-surface-variant: var(--dark-on-surface-variant);
+    --outline: var(--dark-outline);
+    --outline-variant: var(--dark-outline-variant);
+    --primary: var(--dark-primary);
+    --primary-ink: var(--dark-primary-ink);
+    --on-primary: var(--dark-on-primary);
+    --primary-container: var(--dark-primary-container);
+    --on-primary-container: var(--dark-on-primary-container);
+    --secondary: var(--dark-secondary);
+    --on-secondary: var(--dark-on-secondary);
+    --secondary-container: var(--dark-secondary-container);
+    --on-secondary-container: var(--dark-on-secondary-container);
+    --tertiary: var(--dark-tertiary);
+    --on-tertiary: var(--dark-on-tertiary);
+    --tertiary-container: var(--dark-tertiary-container);
+    --on-tertiary-container: var(--dark-on-tertiary-container);
+    --error: var(--dark-error);
+    --on-error: var(--dark-on-error);
+    --error-container: var(--dark-error-container);
+    --on-error-container: var(--dark-on-error-container);
+    --inverse-surface: var(--dark-inverse-surface);
+    --inverse-on-surface: var(--dark-inverse-on-surface);
+    --inverse-primary: var(--dark-inverse-primary);
+    --surface-tint: var(--dark-surface-tint);
   }
 }
 
